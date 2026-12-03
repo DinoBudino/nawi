@@ -1,6 +1,6 @@
-import { DRIVER_LABELS, type Zone, type ZoneDetail } from '../../api'
+import { useEffect, useState } from 'react'
+import { api, DRIVER_LABELS, type BusinessesResponse, type Zone, type ZoneDetail } from '../../api'
 import { certaintyLabel } from '../../filters'
-import { useState } from 'react'
 import { formatMargin, formatMinutes, formatNumber } from '../../format'
 import { BusinessesModal } from '../../views/BusinessesModal'
 
@@ -45,6 +45,19 @@ export function ZoneDrawer(props: Props) {
   const maxContribution = Math.max(0.01, ...drivers.map((d) => Math.abs(d.contribution)))
   const certainty = certaintyLabel(zone.certainty)
   const [showBusinesses, setShowBusinesses] = useState(false)
+  // Businesses placed in this zone by their address (SUNAT + OSM), next to the model's estimate.
+  const [located, setLocated] = useState<{ h3: string; data: BusinessesResponse | null } | null>(null)
+  useEffect(() => {
+    let alive = true
+    api
+      .zoneBusinesses(zone.h3)
+      .then((data) => alive && setLocated({ h3: zone.h3, data }))
+      .catch(() => alive && setLocated({ h3: zone.h3, data: null }))
+    return () => {
+      alive = false
+    }
+  }, [zone.h3])
+  const placed = located?.h3 === zone.h3 ? located.data : undefined
   const others = peers.filter((p) => p.h3 !== zone.h3)
   const marginRank = percentile(zone.annual_margin, others.map((p) => p.annual_margin))
   const gapRank = percentile(zone.gap, others.map((p) => p.gap))
@@ -139,8 +152,18 @@ export function ZoneDrawer(props: Props) {
             <small>
               <i className="ico" aria-hidden>▣</i>Negocios
             </small>
-            <b>{n(zone.businesses)}</b>
-            <em>formales y en OpenStreetMap · <u>Ver detalle</u></em>
+            <b>~{n(zone.businesses)}</b>
+            <em>
+              estimados (SUNAT por distrito y OpenStreetMap)
+              {placed && (
+                <>
+                  {' · '}
+                  <strong>{formatNumber(placed.total)}</strong> ubicados por dirección
+                </>
+              )}
+              {' · '}
+              <u>Ver detalle</u>
+            </em>
           </button>
         </div>
 
@@ -229,7 +252,13 @@ export function ZoneDrawer(props: Props) {
         </button>
       </footer>
       {showBusinesses && (
-        <BusinessesModal h3={zone.h3} zoneName={zone.name} estimate={zone.businesses} onClose={() => setShowBusinesses(false)} />
+        <BusinessesModal
+          h3={zone.h3}
+          zoneName={zone.name}
+          estimate={zone.businesses}
+          preloaded={placed ?? undefined}
+          onClose={() => setShowBusinesses(false)}
+        />
       )}
     </aside>
   )

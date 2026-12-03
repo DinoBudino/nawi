@@ -28,25 +28,28 @@ export function BusinessesModal({
   h3,
   zoneName,
   estimate,
+  preloaded,
   onClose,
 }: {
   h3: string
   zoneName: string
   estimate?: number | null
+  preloaded?: BusinessesResponse
   onClose: () => void
 }) {
-  const [data, setData] = useState<BusinessesResponse | null>(null)
+  const [data, setData] = useState<BusinessesResponse | null>(preloaded ?? null)
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [onlyOwners, setOnlyOwners] = useState(false)
   const [hover, setHover] = useState<string | null>(null)
 
   useEffect(() => {
+    if (preloaded) return
     api
       .zoneBusinesses(h3)
       .then(setData)
       .catch(() => setError('No se pudo cargar el detalle de negocios'))
-  }, [h3])
+  }, [h3, preloaded])
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()

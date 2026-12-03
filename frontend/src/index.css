@@ -797,3 +797,4 @@ input.search[type='date'], input.search[type='number'] { min-width: 0; color: va
 .biz-levels .dot[class*='lv-'], .biz-map .pt[class*='lv-'] { background: var(--lv); fill: var(--lv); }
 .level[class*='lv-'] { background: color-mix(in srgb, var(--lv, var(--muted)) 16%, transparent); color: var(--lv, var(--muted)); }
 @media (max-width: 900px) { .biz-layout { grid-template-columns: minmax(0, 1fr); } }
+.kpi em strong { color: var(--ink); font-weight: 600; }
