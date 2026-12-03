@@ -3,6 +3,7 @@ import { GoogleMapsOverlay } from '@deck.gl/google-maps'
 import { APIProvider, ColorScheme, ControlPosition, Map, useMap } from '@vis.gl/react-google-maps'
 import { buildLayers, findZone, type LayerOptions } from './layers'
 import { CENTER, FOCUS_ZOOM, ZOOM } from './config'
+import { flyGoogle } from './flyTo'
 import { zoneTooltip } from './tooltip'
 
 type Camera = { center: { lat: number; lng: number }; zoom: number }
@@ -32,16 +33,15 @@ function DeckOverlay({ carried, ...props }: LayerOptions & { carried: boolean })
   useEffect(() => {
     if (!map || !target || target === lastTarget.current) return
     lastTarget.current = target
-    map.panTo({ lat: target.lat, lng: target.lng })
-    if ((map.getZoom() ?? 0) < FOCUS_ZOOM) map.setZoom(FOCUS_ZOOM)
+    // The ranking (left) and the zone card (right) leave the middle of the map free.
+    return flyGoogle(map, { lat: target.lat, lng: target.lng, zoom: FOCUS_ZOOM }, { keepZoom: true })
   }, [map, target])
 
   const lastFocus = useRef(carried ? focus : null)
   useEffect(() => {
     if (!map || !focus || focus === lastFocus.current) return
     lastFocus.current = focus
-    map.panTo({ lat: focus.lat, lng: focus.lng })
-    map.setZoom(focus.zoom)
+    return flyGoogle(map, { lat: focus.lat, lng: focus.lng, zoom: focus.zoom })
   }, [map, focus])
   return null
 }

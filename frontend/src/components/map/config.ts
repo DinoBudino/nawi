@@ -1,6 +1,6 @@
 export const CENTER = { lat: -8.07, lng: -79.035 }
 export const ZOOM = 12
-export const FOCUS_ZOOM = 13.25
+export const FOCUS_ZOOM = 15 // a selected zone fills a good part of the map
 
 // Free vector base map (OpenStreetMap data), no key or account needed.
 export const OPEN_MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron'
