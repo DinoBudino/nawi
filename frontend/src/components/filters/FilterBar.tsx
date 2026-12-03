@@ -10,7 +10,7 @@ import {
 } from '../../filters'
 import type { MapMetric } from '../map/metrics'
 import { METRICS } from '../map/metrics'
-import { ClockIcon, DownloadIcon, FileCsvIcon, FilePdfIcon, FilterIcon, HomeIcon, LayersIcon, PinIcon, ResetIcon } from '../icons'
+import { ClockIcon, DownloadIcon, FileCsvIcon, FilePdfIcon, FilterIcon, LayersIcon, PinIcon, ResetIcon, StoreIcon } from '../icons'
 import { Combobox } from './Combobox'
 import { LayerSelector } from './LayerSelector'
 import { Popover } from './Popover'
@@ -91,7 +91,7 @@ export function FilterBar(props: Props) {
           ]}
         />
         <Combobox
-          icon={<HomeIcon size={16} />}
+          icon={<StoreIcon size={16} />}
           label="Agencia"
           searchable
           value={branch ?? ALL_BRANCHES}

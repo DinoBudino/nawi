@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Branch, Zone } from '../../api'
-import { CloseIcon, HomeIcon, PinIcon, SearchIcon } from '../icons'
+import { CloseIcon, PinIcon, SearchIcon, StoreIcon } from '../icons'
 import { SEARCH_GROUPS, searchMap, type SearchResult } from './search'
 
 type Props = {
@@ -14,7 +14,7 @@ type Props = {
 const ICON: Record<SearchResult['kind'], typeof PinIcon> = {
   district: PinIcon,
   zone: SearchIcon,
-  branch: HomeIcon,
+  branch: StoreIcon,
 }
 
 /** Search over what is on the map (districts, zones and agencies). The "/" key focuses it. */
