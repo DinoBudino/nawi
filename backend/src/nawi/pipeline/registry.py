@@ -13,6 +13,7 @@ from nawi.pipeline.sources.open_buildings import OpenBuildingsSource
 from nawi.pipeline.sources.osm import OsmSource
 from nawi.pipeline.sources.sbs import SbsSource
 from nawi.pipeline.sources.sunat import SunatSource
+from nawi.pipeline.sources.sunat_businesses import SunatBusinessesSource
 from nawi.pipeline.sources.synthetic_portfolio import SyntheticPortfolioSource
 
 SOURCES: tuple[Source, ...] = (
@@ -22,6 +23,7 @@ SOURCES: tuple[Source, ...] = (
     SbsSource(),
     SunatSource(),
     OsmSource(),
+    SunatBusinessesSource(),
     SyntheticPortfolioSource(),
 )
 

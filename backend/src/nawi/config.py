@@ -33,6 +33,17 @@ class Settings(BaseSettings):
     # True on a public demo: the catalogue can be read but not changed.
     catalog_read_only: bool = False
 
+    # ── sign-in (advisors, branch leaders, zonal head) ───────────────────────
+    # Signs the session cookie. Empty = a random secret per process (sessions end on restart).
+    session_secret: str = ""
+    session_hours: int = 12
+    # Password of the demo users created by `nawi seed users`. Never commit it.
+    demo_password: str = ""
+    # False only for a quick look without a database: every request acts as the zonal head.
+    auth_required: bool = True
+    # Server key for the optional Google Geocoding fallback (see `nawi businesses locate`).
+    google_geocoding_api_key: str = ""
+
     @field_validator("database_url")
     @classmethod
     def _psycopg_driver(cls, url: str) -> str:

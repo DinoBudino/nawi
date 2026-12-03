@@ -1,0 +1,89 @@
+"""Role permissions and portfolio filters against the seeded PostGIS database.
+
+Needs `nawi seed users` and `nawi seed portfolio` (both are in the shared dump).
+"""
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from nawi.api.deps import current_user
+from nawi.api.main import create_app
+
+pytestmark = pytest.mark.db
+
+
+def _as(username: str) -> TestClient:
+    from nawi.db import session_scope
+    from nawi.db.models import User
+    from nawi.services.users import get_user
+
+    with session_scope() as session:
+        uid = session.scalar(select(User.id).where(User.username == username))
+        if uid is None:
+            pytest.skip("demo users not seeded")
+        user = get_user(session, uid)
+    app = create_app()
+    app.dependency_overrides[current_user] = lambda: user
+    return TestClient(app)
+
+
+def test_advisor_sees_only_their_clients():
+    advisor = _as("asesor.institucional1")
+    me = advisor.get("/api/auth/me")
+    assert me.status_code in (200, 401)  # /me reads the cookie itself
+    clients = advisor.get("/api/portfolio").json()["clients"]
+    assert clients and len({c["advisor_id"] for c in clients}) == 1
+
+    leader = _as("lider.institucional")
+    everyone = leader.get("/api/portfolio").json()["clients"]
+    other = next(c for c in everyone if c["advisor_id"] != clients[0]["advisor_id"])
+    assert advisor.get(f"/api/portfolio/{other['operation']}").status_code == 404
+    assert leader.get(f"/api/portfolio/{other['operation']}").status_code == 200
+
+
+def test_portfolio_filters():
+    leader = _as("lider.institucional")
+    body = leader.get("/api/portfolio", params={"status": ["judicial", "vencido"]}).json()
+    assert body["clients"]
+    assert {c["accounting_status"] for c in body["clients"]} <= {"judicial", "vencido"}
+    late = leader.get("/api/portfolio", params={"dpd_min": 30}).json()["clients"]
+    assert all(c["days_past_due"] >= 30 for c in late)
+
+
+def test_only_a_branch_leader_assigns_in_their_branch():
+    advisor = _as("asesor.institucional1")
+    assert advisor.post("/api/assignments", json={"h3": "x", "advisor_id": 1}).status_code in (
+        403,
+        422,
+    )
+    other_leader = _as("lider.larco")
+    pilot_advisor = _as("lider.institucional").get("/api/assignments").json()
+    member = pilot_advisor["teams"][0]["members"][0]["id"]
+    zone = pilot_advisor["assignments"][0]["h3"]
+    response = other_leader.post("/api/assignments", json={"h3": zone, "advisor_id": member})
+    assert response.status_code == 403
+
+
+def test_prospect_scope_grows_with_the_role():
+    counts = [
+        _as(u).get("/api/prospects", params={"limit": 1}).json()["total"]
+        for u in ("asesor.institucional1", "lider.institucional", "jefe.zonal")
+    ]
+    assert 0 < counts[0] <= counts[1] <= counts[2]
+
+
+def test_zone_businesses():
+    head = _as("jefe.zonal")
+    from nawi.db import session_scope
+    from nawi.db.models import BusinessRegistry
+
+    with session_scope() as session:
+        h3 = session.scalar(select(BusinessRegistry.h3).where(BusinessRegistry.h3.is_not(None)))
+    if h3 is None:
+        pytest.skip("run `nawi businesses locate` first")
+    body = head.get(f"/api/zones/{h3}/businesses").json()
+    assert body["total"] == len(body["businesses"]) > 0
+    assert all(b["owner_name"] is None or b["is_natural_person"] for b in body["businesses"])
+    csv = head.get(f"/api/zones/{h3}/businesses", params={"format": "csv"})
+    assert csv.headers["content-type"].startswith("text/csv")

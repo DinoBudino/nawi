@@ -111,6 +111,7 @@ class PostgisBranchRepository:
             Branch.name,
             func.ST_Y(Branch.geom).label("lat"),
             func.ST_X(Branch.geom).label("lng"),
+            Branch.sede,
             Branch.is_pilot,
             Branch.is_control,
         ).order_by(Branch.name)

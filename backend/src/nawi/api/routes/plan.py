@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from nawi.api.deps import ReposDep
-from nawi.schemas import PlanResponse, ZoneFilters
+from nawi.schemas import MAX_TRAVEL_MINUTES, PlanResponse, ZoneFilters
 from nawi.services.plan import build_plan
 
 router = APIRouter(prefix="/plan", tags=["plan"])
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/plan", tags=["plan"])
 def weekly_plan(
     repos: ReposDep,
     inclusion_weight: Annotated[float, Query(ge=0, le=1)] = 0.4,
-    max_minutes: Annotated[float | None, Query(gt=0)] = None,
+    max_minutes: Annotated[float | None, Query(gt=0, le=MAX_TRAVEL_MINUTES)] = None,
     advisors: Annotated[int, Query(ge=1, le=20)] = 2,
     days: Annotated[int, Query(ge=1, le=6)] = 5,
     branch: Annotated[str | None, Query(max_length=80)] = None,

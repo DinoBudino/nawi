@@ -9,7 +9,7 @@ import {
   type Coverage,
   type Criterion,
 } from '../../api'
-import { CURRENT_USER } from '../../session'
+import { homeBranch, useSession } from '../../session'
 
 type Props = { onClose: () => void; onChanged: () => void }
 
@@ -63,6 +63,7 @@ function CoverageBar({ coverage, compact, bare }: { coverage: Coverage | undefin
 
 /** The Caja's products and capture actions, and the zone criteria each one applies to. */
 export function CatalogModal({ onClose, onChanged }: Props) {
+  const branch = homeBranch(useSession().user)
   const [items, setItems] = useState<CatalogItem[]>([])
   const [fields, setFields] = useState<CatalogField[]>([])
   const [coverage, setCoverage] = useState<Record<number, Coverage>>({})
@@ -76,7 +77,7 @@ export function CatalogModal({ onClose, onChanged }: Props) {
 
   const load = useCallback(() => {
     api
-      .catalog(CURRENT_USER.branch)
+      .catalog(branch)
       .then((r) => {
         setItems(r.items)
         setFields(r.fields)
@@ -85,7 +86,7 @@ export function CatalogModal({ onClose, onChanged }: Props) {
         setCoverage(r.coverage)
       })
       .catch(() => setError('No se pudo cargar el catálogo. ¿Está corriendo la API?'))
-  }, [])
+  }, [branch])
   useEffect(load, [load])
 
   useEffect(() => {
@@ -286,18 +287,19 @@ type EditorProps = {
 }
 
 function ItemEditor({ id, value, fields, siblings, saving, onChange, onCancel, onSave }: EditorProps) {
+  const branch = homeBranch(useSession().user)
   const [preview, setPreview] = useState<Coverage | null>(null)
 
   // Live coverage while the criteria change (debounced).
   useEffect(() => {
     const timer = window.setTimeout(() => {
       api
-        .previewCatalogItem({ ...value, name: value.name.trim() || 'Vista previa', active: true }, id, CURRENT_USER.branch)
+        .previewCatalogItem({ ...value, name: value.name.trim() || 'Vista previa', active: true }, id, branch)
         .then(setPreview)
         .catch(() => setPreview(null))
     }, 300)
     return () => window.clearTimeout(timer)
-  }, [value, id])
+  }, [value, id, branch])
 
   const setCriterion = (i: number, patch: Partial<Criterion>) =>
     onChange({ ...value, criteria: value.criteria.map((c, j) => (j === i ? { ...c, ...patch } : c)) })

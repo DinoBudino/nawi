@@ -28,6 +28,7 @@ class BuildFeaturesStep(Step):
         "open_buildings.extract",
         "osm.extract",
         "sunat.extract",
+        "sunat_businesses.extract",
     )
 
     def run(self, ctx: PipelineContext) -> StepResult:
@@ -39,6 +40,7 @@ class BuildFeaturesStep(Step):
             data["osm"],
             data["taxpayers"],
             resolution=ctx.settings.h3_resolution,
+            located=data["located"],
         )
         if ctx.dry_run:
             return self.done(len(cells), "dry run: nothing written")

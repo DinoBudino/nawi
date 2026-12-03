@@ -1,8 +1,10 @@
 """Features per H3 cell of Trujillo, built from the processed sources.
 
 Population: Meta points (30 m) summed per cell and rescaled so each district adds up to its
-2024 population. Businesses: SUNAT active taxpayers of the district spread over its cells in
-proportion to buildings (Open Buildings), plus OSM businesses. Access: straight-line
+2024 population. Businesses: SUNAT active taxpayers of the district, plus OSM businesses. The
+district total is spread over its cells by where its businesses were located from their
+written address (`spread_by_location`); the share that could not be located is spread by
+buildings (Open Buildings). Access: straight-line
 distance to the nearest Caja Trujillo branch turned into minutes. Competition: banks and
 ATMs of other institutions (OSM) within ~1 km. Financial access: closeness to the 5
 nearest banks, ATMs or branches of any institution (see scoring.financial_access).
@@ -54,8 +56,13 @@ def build_cells(
     osm: pd.DataFrame,
     taxpayers: pd.DataFrame,
     resolution: int = 8,
+    located: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """One row per populated H3 cell of Trujillo province with model and score features."""
+    """One row per populated H3 cell of Trujillo province with model and score features.
+
+    `located`: SUNAT businesses placed from their address (ubigeo, geocode_level, lat, lng);
+    without it, district totals are spread by buildings only.
+    """
     province = districts[districts["province"] == PROVINCE].to_crs("EPSG:4326")
     zones = province[["ubigeo", "district", "population", "geometry"]]
 
@@ -152,6 +159,47 @@ def build_cells(
             ]
     cells = cells.join(attrs, on="ubigeo")
     cells["log_population_density"] = np.log1p(cells["population"] / cells["area_km2"])
+    if located is not None:
+        cells["taxpayers"] = spread_by_location(cells, located, resolution)
     cells["taxpayers_per_1000"] = cells["taxpayers"] * 1000 / cells["population"]
     cells["businesses"] = (cells["taxpayers"] + cells["osm_businesses"]).round()
     return cells.reset_index(drop=True)
+
+
+def spread_by_location(
+    cells: pd.DataFrame, located: pd.DataFrame, resolution: int = 8
+) -> pd.Series:
+    """District taxpayers per cell, spread by where businesses really are.
+
+    Each district keeps its total (`cells.taxpayers`, already spread by buildings). The share
+    of its businesses we could place goes to the cells where they were placed; the rest keeps
+    the building-based split. A business placed only at its urbanización's centre is shared
+    with the neighbouring cells, so one centre does not pile a whole neighbourhood in a cell.
+    """
+    known = set(cells["h3"])
+    placed = located.dropna(subset=["lat", "lng"])
+    placed = placed.assign(h3=_to_cell(placed, resolution)) if len(placed) else placed
+    placed = placed[placed["h3"].isin(known)] if len(placed) else placed
+    coverage = (placed.groupby("ubigeo").size() / located.groupby("ubigeo").size()).reindex(
+        cells["ubigeo"].unique(), fill_value=0.0
+    )
+
+    weights: dict[str, float] = {}
+    for cell, level in placed[["h3", "geocode_level"]].itertuples(index=False):
+        if level == "urbanizacion":
+            ring = [c for c in h3.grid_disk(cell, 1) if c in known]
+            for c in ring:
+                weights[c] = weights.get(c, 0.0) + 1 / len(ring)
+        else:
+            weights[cell] = weights.get(cell, 0.0) + 1.0
+
+    by_place = cells["h3"].map(weights).fillna(0.0)
+    total = cells.groupby("ubigeo")["taxpayers"].transform("sum")
+    by_buildings = (cells["taxpayers"] / total.replace(0, np.nan)).fillna(0.0)
+    by_place = (
+        by_place / by_place.groupby(cells["ubigeo"]).transform("sum").replace(0, np.nan)
+    ).fillna(0.0)
+    share = cells["ubigeo"].map(coverage).fillna(0.0)
+    # A district with no placed business keeps the building split entirely.
+    share = share.where(by_place.groupby(cells["ubigeo"]).transform("sum") > 0, 0.0)
+    return total * (share * by_place + (1 - share) * by_buildings)
