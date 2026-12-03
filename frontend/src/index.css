@@ -669,3 +669,6 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .chat-handle:hover { background: var(--brand-hover); padding-right: 11px; }
 .app.chat-closed .map-top { right: 52px; }
 .app.chat-closed .pop { right: 52px; }
+
+.close-modal { width: 36px; height: 36px; border: 1px solid var(--btn-line); background: var(--surface); color: var(--ink); }
+.close-modal:hover { background: var(--alt); }
