@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 
 from nawi.api.deps import ReposDep
-from nawi.schemas import ZoneDetailResponse, ZoneFilters, ZonesResponse
+from nawi.schemas import MAX_TRAVEL_MINUTES, ZoneDetailResponse, ZoneFilters, ZonesResponse
 from nawi.services import zones as zone_service
 
 router = APIRouter(prefix="/zones", tags=["zones"])
@@ -21,9 +21,11 @@ InclusionWeight = Annotated[
 def list_zones(
     repos: ReposDep,
     inclusion_weight: InclusionWeight = 0.4,
-    max_minutes: Annotated[float | None, Query(gt=0, description="Max minutes to branch")] = None,
+    max_minutes: Annotated[
+        float | None, Query(gt=0, le=MAX_TRAVEL_MINUTES, description="Max minutes to branch")
+    ] = None,
     only_profitable: bool = True,
-    limit: Annotated[int | None, Query(gt=0)] = None,
+    limit: Annotated[int | None, Query(gt=0, le=MAX_TRAVEL_MINUTES)] = None,
     query: Annotated[
         str | None,
         Query(min_length=1, max_length=80, description="Zone name or district, accents ignored"),

@@ -5,7 +5,7 @@ import sys
 
 import typer
 
-from nawi.cli import data, db, pipeline
+from nawi.cli import data, db, pipeline, seed
 
 # Windows consoles default to cp1252, which cannot print the accents and symbols in step
 # summaries ("→", "·", "≥"); write UTF-8 everywhere.
@@ -17,6 +17,7 @@ app = typer.Typer(help="Ñawi · territorial intelligence", no_args_is_help=True
 app.add_typer(db.app, name="db")
 app.add_typer(data.app, name="data")
 app.add_typer(pipeline.app, name="pipeline")
+app.add_typer(seed.app, name="seed")
 
 
 @app.callback()

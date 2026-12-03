@@ -109,6 +109,7 @@ def write_branches(engine: Engine) -> int:
             [
                 {
                     "name": b.name,
+                    "sede": b.sede,
                     "is_pilot": b.is_pilot,
                     "is_control": b.is_control,
                     "h3": cell if (cell := h3.latlng_to_cell(b.lat, b.lng, 8)) in known else None,

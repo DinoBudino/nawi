@@ -8,13 +8,25 @@ import base64
 import secrets
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from nawi import __version__
-from nawi.api.routes import assistant, branches, catalog, health, plan, zones
+from nawi.api.deps import current_user
+from nawi.api.routes import (
+    activities,
+    assignments,
+    assistant,
+    auth,
+    branches,
+    catalog,
+    health,
+    plan,
+    portfolio,
+    zones,
+)
 from nawi.config import Settings, get_settings
 
 # Platforms check this path to know the service is up; it reveals nothing.
@@ -73,8 +85,12 @@ def create_app() -> FastAPI:
     )
     if settings.app_password:
         _add_password(app, settings)
-    for module in (health, zones, plan, branches, assistant, catalog):
-        app.include_router(module.router, prefix="/api")
+    app.include_router(health.router, prefix="/api")
+    app.include_router(auth.router, prefix="/api")
+    # Everything else needs a signed-in user (see nawi.auth for what each role sees).
+    signed_in = [Depends(current_user)]
+    for module in (zones, plan, branches, assistant, catalog, portfolio, activities, assignments):
+        app.include_router(module.router, prefix="/api", dependencies=signed_in)
     static = Path(settings.static_dir) if settings.static_dir else None
     if static and (static / "index.html").is_file():
         _serve_frontend(app, static)

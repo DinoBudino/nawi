@@ -3,11 +3,15 @@
 Mirrored in `frontend/src/api/types.ts`: keep both in sync.
 """
 
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 DataSource = Literal["demo", "database"]
+
+# Longest trip an advisor makes from the branch (2 h 30 min); the travel-time filter caps here.
+MAX_TRAVEL_MINUTES = 150
 
 # Feature keys used in model explanations. The frontend maps them to Spanish labels.
 DriverFeature = Literal[
@@ -89,7 +93,7 @@ class ZoneFilters(BaseModel):
     query: str | None = Field(None, min_length=1, max_length=80)
     # Branch the minutes are measured from (the user's); None = nearest branch.
     branch: str | None = Field(None, max_length=80)
-    max_minutes: float | None = Field(None, gt=0)
+    max_minutes: float | None = Field(None, gt=0, le=MAX_TRAVEL_MINUTES)
     only_profitable: bool = True
     inclusion_weight: float = Field(0.4, ge=0, le=1)
     limit: int | None = Field(None, gt=0)
@@ -135,6 +139,7 @@ class BranchOut(BaseModel):
     name: str
     lat: float
     lng: float
+    sede: str | None = None
     is_pilot: bool = False
     is_control: bool = False
 
@@ -241,7 +246,7 @@ class AssistantContext(BaseModel):
 
     branch: str | None = None
     inclusion_weight: float = Field(0.4, ge=0, le=1)
-    max_minutes: float | None = Field(None, gt=0)
+    max_minutes: float | None = Field(None, gt=0, le=MAX_TRAVEL_MINUTES)
     layer: MapLayer | None = None
     selected_zone: str | None = None  # h3 of the zone card the user has open
 
@@ -326,3 +331,232 @@ class CatalogResponse(BaseModel):
     persistent: bool  # False: changes live in memory only (no database)
     read_only: bool = False  # public demo: the catalogue cannot be changed
     coverage: dict[int, Coverage] = {}
+
+
+# ── sign-in ───────────────────────────────────────────────────────────────
+
+Role = Literal["asesor", "lider", "jefe_zonal"]
+
+ROLE_LABELS: dict[str, str] = {
+    "asesor": "Asesor de negocios",
+    "lider": "Líder administrador",
+    "jefe_zonal": "Jefe zonal",
+}
+
+
+class UserOut(BaseModel):
+    id: int
+    username: str
+    full_name: str
+    role: Role
+    role_label: str = ""
+    branch: str | None = None
+    sede: str | None = None
+
+
+class LoginIn(BaseModel):
+    username: str = Field(min_length=1, max_length=40)
+    password: str = Field(min_length=1, max_length=200)
+
+
+# ── synthetic pilot: portfolio, RCC prospects, activities, assignments, progress ─
+
+AccountingStatus = Literal["vigente", "vencido", "judicial", "refinanciado", "cancelado"]
+ActivityResult = Literal[
+    "contactado", "no_contesta", "interesado", "solicitud", "desembolsado", "rechazado"
+]
+Channel = Literal["visita", "llamada", "whatsapp"]
+
+
+class PortfolioFilters(BaseModel):
+    """Filters that only apply to clients in the (synthetic) portfolio."""
+
+    status: list[AccountingStatus] | None = None
+    dpd_min: int | None = Field(None, ge=0)
+    dpd_max: int | None = Field(None, ge=0)
+    paid_min: int | None = Field(None, ge=0)
+    paid_max: int | None = Field(None, ge=0)
+    disbursed_from: date | None = None
+    disbursed_to: date | None = None
+    cancelled_from: date | None = None
+    cancelled_to: date | None = None
+    advisor_id: int | None = None
+    q: str | None = Field(None, max_length=60)  # name, DNI or operation
+
+
+class PortfolioRow(BaseModel):
+    operation: str
+    dni: str
+    full_name: str
+    phone: str
+    account_number: str
+    ledger_account: str
+    product: str
+    disbursed_amount: float
+    balance: float
+    balance_current: float
+    balance_overdue: float
+    balance_judicial: float
+    balance_refinanced: float
+    accounting_status: AccountingStatus
+    installment_amount: float
+    interest_rate: float
+    disbursed_on: date
+    term_installments: int
+    installments_paid: int
+    days_past_due: int
+    cancelled_on: date | None
+    advisor_id: int | None
+    advisor_name: str | None
+    branch: str
+    sede: str
+    h3: str | None
+    lat: float
+    lng: float
+
+
+class PortfolioSummary(BaseModel):
+    clients: int
+    balance: float
+    by_status: dict[str, int]
+    overdue_ratio: float  # (vencido + judicial) / saldo
+
+
+class PortfolioResponse(BaseModel):
+    synthetic: bool = True
+    summary: PortfolioSummary
+    clients: list[PortfolioRow]
+
+
+class RccDebtOut(BaseModel):
+    entity: str
+    credit_type: str
+    balance: float
+    rating: str
+    days_past_due: int
+    period: str
+
+
+class ActivityOut(BaseModel):
+    id: int
+    dni: str
+    person_name: str | None = None
+    advisor_id: int
+    advisor_name: str | None = None
+    at: datetime
+    channel: str
+    result: ActivityResult
+    amount: float | None
+    notes: str | None
+    is_synthetic: bool
+
+
+class ClientDetailResponse(BaseModel):
+    synthetic: bool = True
+    client: PortfolioRow
+    zone_name: str | None
+    rcc: list[RccDebtOut]
+    activities: list[ActivityOut]
+
+
+class ProspectOut(BaseModel):
+    dni: str
+    full_name: str
+    phone: str
+    h3: str | None
+    zone_name: str | None
+    lat: float
+    lng: float
+    lenders: int
+    total_debt: float
+    worst_rating: str
+    last_result: str | None = None
+
+
+class ProspectsResponse(BaseModel):
+    synthetic: bool = True
+    total: int
+    prospects: list[ProspectOut]
+    by_zone: dict[str, int]  # h3 -> prospects (whole scope, not only this page)
+
+
+class ProspectDetailResponse(BaseModel):
+    synthetic: bool = True
+    prospect: ProspectOut
+    rcc: list[RccDebtOut]
+    activities: list[ActivityOut]
+
+
+class ActivityIn(BaseModel):
+    dni: str = Field(pattern=r"^\d{8}$")
+    channel: Channel
+    result: ActivityResult
+    amount: float | None = Field(None, gt=0, le=1_000_000)
+    notes: str | None = Field(None, max_length=500)
+
+
+class TeamOut(BaseModel):
+    id: int
+    name: str
+    branch: str
+    members: list[UserOut]
+
+
+class AssignmentIn(BaseModel):
+    h3: str = Field(min_length=15, max_length=15)
+    team_id: int | None = None
+    advisor_id: int | None = None
+
+
+class AssignmentOut(BaseModel):
+    id: int
+    h3: str
+    zone_name: str | None
+    branch: str
+    team_id: int | None
+    team_name: str | None
+    advisor_id: int | None
+    advisor_name: str | None
+    assigned_at: datetime
+    prospects: int = 0
+
+
+class AssignmentsResponse(BaseModel):
+    assignments: list[AssignmentOut]
+    teams: list[TeamOut]
+
+
+class Progress(BaseModel):
+    """Activity against monthly goals for one advisor, team or branch."""
+
+    key: str
+    label: str
+    branch: str | None = None
+    contacts: int
+    effective: int  # contacts that reached the person
+    applications: int
+    disbursements: int
+    disbursed_amount: float
+    target_contacts: int
+    target_disbursements: int
+    target_amount: float
+    pct: float  # 0-1, mean of the three targets (each capped at 100 %)
+    portfolio_clients: int = 0
+    portfolio_reached: int = 0  # own portfolio clients contacted this period
+
+
+class DailyPoint(BaseModel):
+    day: date
+    contacts: int
+    disbursements: int
+    disbursed_amount: float
+
+
+class ProgressResponse(BaseModel):
+    synthetic: bool = True
+    period: str
+    total: Progress
+    advisors: list[Progress]
+    teams: list[Progress]
+    branches: list[Progress]
+    daily: list[DailyPoint]
