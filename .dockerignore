@@ -1,0 +1,15 @@
+# Keep secrets, data and local builds out of the image.
+.env
+*.env.local
+.git
+data/
+notebooks/
+docs/
+infra/
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+backend/tests

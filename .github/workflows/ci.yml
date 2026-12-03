@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: nawi
+          POSTGRES_PASSWORD: nawi_ci
+          POSTGRES_DB: nawi
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nawi" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://nawi:nawi_ci@localhost:5432/nawi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      # The pipeline imports the modelling stack (scikit-learn, MAPIE, SHAP), an optional group.
+      - run: uv sync --locked --group ml
+      - run: uv run ruff check src tests migrations
+      - run: uv run ruff format --check src tests migrations
+      - name: Migrations apply, match the models and roll back
+        run: |
+          uv run nawi db upgrade
+          uv run nawi db check
+          uv run nawi db downgrade base
+          uv run nawi db upgrade
+      - run: uv run pytest -q -rs
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
