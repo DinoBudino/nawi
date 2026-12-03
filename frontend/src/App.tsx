@@ -176,7 +176,9 @@ export default function App({
       else if (result.kind === 'zone') openZone(result.h3)
       else {
         const { lat, lng, name } = result.branch
-        setFocus({ lat, lng, zoom: 15, label: name })
+        setSelected(null)
+        setDrawerOpen(false)
+        setFocus({ lat, lng, zoom: 17.5, label: name })
       }
     },
     [openZone],
