@@ -1,0 +1,166 @@
+import { H3HexagonLayer } from '@deck.gl/geo-layers'
+import { PathStyleExtension, type PathStyleExtensionProps } from '@deck.gl/extensions'
+import { PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers'
+import { cellToBoundary } from 'h3-js'
+import type { Branch, UnprofitableZone, Zone } from '../../api'
+import { BRANCH_ROLES, branchRole } from './branches'
+import { metricScale, type MapMetric } from './metrics'
+
+type Rgb = [number, number, number]
+type Rgba = [number, number, number, number]
+
+// Low → high, same scale as the prototype. Also used by the legend.
+export const COLOR_SCALE: Rgb[] = [
+  [252, 239, 192],
+  [249, 213, 138],
+  [245, 174, 91],
+  [236, 107, 63],
+  [200, 32, 58],
+]
+const HEX_ALPHA = 85 // ~33 %: the base map (streets, names) shows through
+const DIMMED: Rgba = [200, 200, 200, 45]
+const SELECTED_LINE: Rgba = [34, 57, 92, 255]
+const SELECTED_LINE_DARK: Rgba = [141, 180, 236, 255]
+const DEFAULT_LINE: Rgba = [255, 255, 255, 200] // firmer edge, since the fill is lighter
+const DEFAULT_LINE_DARK: Rgba = [18, 17, 16, 200]
+const DIMMED_DARK: Rgba = [90, 85, 80, 60]
+
+// Non-profitable zones drawn apart from the ranking. Also used by the legend.
+export const SATURATED_FILL: Rgb = [168, 162, 154]
+export const INCLUSION_LINE: Rgb = [43, 122, 131]
+const SATURATED_FILL_DARK: Rgb = [110, 104, 98]
+const INCLUSION_LINE_DARK: Rgb = [110, 196, 205]
+
+function scaleColor(value: number): Rgba {
+  const index = Math.min(COLOR_SCALE.length - 1, Math.floor(value * COLOR_SCALE.length))
+  return [...COLOR_SCALE[index], HEX_ALPHA]
+}
+
+/** A point the map should fly to (new object = new flight). */
+export type MapFocus = { lat: number; lng: number; zoom: number; label: string }
+
+export type LayerOptions = {
+  zones: Zone[]
+  unprofitable?: UnprofitableZone[]
+  branches: Branch[]
+  metric: MapMetric
+  highlighted: Set<string>
+  selected: string | null
+  onSelect: (h3: string) => void
+  focus?: MapFocus | null
+  dark?: boolean // dark theme: lighter outlines over the dark base map
+}
+
+export function buildLayers({
+  zones,
+  unprofitable = [],
+  branches,
+  metric,
+  highlighted,
+  selected,
+  onSelect,
+  dark,
+}: LayerOptions) {
+  const selectedLine = dark ? SELECTED_LINE_DARK : SELECTED_LINE
+  const defaultLine = dark ? DEFAULT_LINE_DARK : DEFAULT_LINE
+  const dimmed = dark ? DIMMED_DARK : DIMMED
+  const scale = metricScale(metric, zones)
+  const isDimmed = (h3: string) => highlighted.size > 0 && !highlighted.has(h3)
+  const isOutlined = (h3: string) => h3 === selected || highlighted.has(h3)
+  const saturatedFill = dark ? SATURATED_FILL_DARK : SATURATED_FILL
+  const inclusionLine = dark ? INCLUSION_LINE_DARK : INCLUSION_LINE
+  return [
+    // Saturated markets in grey; inclusion candidates almost clear, with a dashed edge.
+    new PolygonLayer<UnprofitableZone>({
+      id: 'unprofitable',
+      data: unprofitable,
+      getPolygon: (z) => cellToBoundary(z.h3, true),
+      getFillColor: (z) => (z.reason === 'saturated' ? [...saturatedFill, 120] : [...inclusionLine, 8]),
+      // Inclusion candidates get their edge from the dashed layer below.
+      getLineColor: (z) =>
+        z.h3 === selected ? selectedLine : z.reason === 'saturated' ? defaultLine : [0, 0, 0, 0],
+      getLineWidth: (z) => (z.h3 === selected ? 4 : 1),
+      lineWidthUnits: 'pixels',
+      pickable: true,
+      onClick: ({ object }) => {
+        if (object) onSelect(object.h3)
+      },
+      updateTriggers: {
+        getFillColor: [dark],
+        getLineColor: [selected, dark],
+        getLineWidth: [selected],
+      },
+    }),
+    new PathLayer<UnprofitableZone, PathStyleExtensionProps<UnprofitableZone>>({
+      id: 'unprofitable-edge',
+      data: unprofitable.filter((z) => z.reason === 'inclusion' && z.h3 !== selected),
+      getPath: (z) => {
+        const ring = cellToBoundary(z.h3, true)
+        return [...ring, ring[0]]
+      },
+      getColor: [...inclusionLine, 230],
+      getWidth: 2,
+      widthUnits: 'pixels',
+      getDashArray: [4, 3], // dash and gap, in line widths
+      dashJustified: true,
+      extensions: [new PathStyleExtension({ dash: true })],
+      updateTriggers: { getColor: [dark] },
+    }),
+    new H3HexagonLayer<Zone>({
+      id: 'zones',
+      data: zones,
+      getHexagon: (z) => z.h3,
+      getFillColor: (z) => (isDimmed(z.h3) ? dimmed : scaleColor(scale(z))),
+      getLineColor: (z) => (isOutlined(z.h3) ? selectedLine : defaultLine),
+      getLineWidth: (z) => (z.h3 === selected ? 4 : isOutlined(z.h3) ? 2.5 : 1),
+      lineWidthUnits: 'pixels',
+      extruded: false,
+      pickable: true,
+      onClick: ({ object }) => {
+        if (object) onSelect(object.h3)
+      },
+      updateTriggers: {
+        getFillColor: [highlighted, metric, zones, dark],
+        getLineColor: [highlighted, selected, dark],
+        getLineWidth: [highlighted, selected],
+      },
+    }),
+    new ScatterplotLayer<Branch>({
+      id: 'branches',
+      data: branches,
+      getPosition: (b) => [b.lng, b.lat],
+      getRadius: (b) => (b.is_pilot ? 8 : 6),
+      radiusUnits: 'pixels',
+      getFillColor: (b) => BRANCH_ROLES[branchRole(b)].color,
+      getLineColor: [255, 255, 255, 255],
+      lineWidthUnits: 'pixels',
+      getLineWidth: 2,
+      stroked: true,
+      pickable: true,
+    }),
+    new TextLayer<Branch>({
+      id: 'branch-labels',
+      data: branches,
+      getPosition: (b) => [b.lng, b.lat],
+      getText: (b) => b.name,
+      // Size in metres, so the name grows with the zoom: tiny when zoomed out (they cannot cross),
+      // readable up close. 26 m fits the closest pair of branches (~260 m) from zoom ~16.
+      getSize: 26,
+      sizeUnits: 'meters',
+      sizeMinPixels: 0,
+      sizeMaxPixels: 16,
+      getColor: dark ? [236, 231, 223, 255] : [28, 27, 26, 255],
+      getTextAnchor: 'start',
+      getAlignmentBaseline: 'center',
+      getPixelOffset: [12, 0],
+      fontFamily: 'Archivo, system-ui, sans-serif',
+      fontWeight: 600,
+      characterSet: 'auto', // accents: "Víctor Larco"
+      // A halo instead of a box: a box has a fixed pixel padding and would not shrink with the text.
+      fontSettings: { sdf: true },
+      outlineWidth: 3,
+      outlineColor: dark ? [27, 26, 24, 255] : [255, 255, 255, 255],
+      updateTriggers: { getColor: [dark], outlineColor: [dark] },
+    }),
+  ]
+}
