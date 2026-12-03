@@ -43,6 +43,21 @@ function scaleColor(value: number): Rgba {
   return [...COLOR_SCALE[index], HEX_ALPHA]
 }
 
+/** Use the selected hexagon's RGB for the moving border, at full opacity. */
+export function selectionColor(
+  zone: Zone | UnprofitableZone,
+  zones: Zone[],
+  metric: MapMetric,
+  dark = false,
+): Rgba {
+  const rgb: Rgb = 'reason' in zone
+    ? zone.reason === 'inclusion'
+      ? dark ? INCLUSION_LINE_DARK : INCLUSION_LINE
+      : dark ? SATURATED_FILL_DARK : SATURATED_FILL
+    : scaleColor(metricScale(metric, zones)(zone)).slice(0, 3) as Rgb
+  return [rgb[0], rgb[1], rgb[2], 255]
+}
+
 /** The zone with this H3 cell among the ranked and the non-profitable ones (both can be selected). */
 export function findZone(zones: Zone[], unprofitable: UnprofitableZone[] | undefined, h3: string | null) {
   if (!h3) return undefined
@@ -90,9 +105,8 @@ export function buildLayers({
       getPolygon: (z) => cellToBoundary(z.h3, true),
       getFillColor: (z) => (z.reason === 'saturated' ? [...saturatedFill, 120] : [...inclusionLine, 8]),
       // Inclusion candidates get their edge from the dashed layer below.
-      getLineColor: (z) =>
-        z.h3 === selected ? selectedLine : z.reason === 'saturated' ? defaultLine : [0, 0, 0, 0],
-      getLineWidth: (z) => (z.h3 === selected ? 4 : 1),
+      getLineColor: (z) => z.h3 === selected ? [0, 0, 0, 0] : z.reason === 'saturated' ? defaultLine : [0, 0, 0, 0],
+      getLineWidth: 1,
       lineWidthUnits: 'pixels',
       pickable: true,
       onClick: ({ object }) => {
@@ -101,7 +115,6 @@ export function buildLayers({
       updateTriggers: {
         getFillColor: [dark],
         getLineColor: [selected, dark],
-        getLineWidth: [selected],
       },
     }),
     new PathLayer<UnprofitableZone, PathStyleExtensionProps<UnprofitableZone>>({
@@ -124,8 +137,8 @@ export function buildLayers({
       data: zones,
       getHexagon: (z) => z.h3,
       getFillColor: (z) => (isDimmed(z.h3) ? dimmed : scaleColor(scale(z))),
-      getLineColor: (z) => (isOutlined(z.h3) ? selectedLine : defaultLine),
-      getLineWidth: (z) => (z.h3 === selected ? 4 : isOutlined(z.h3) ? 2.5 : 1),
+      getLineColor: (z) => z.h3 === selected ? [0, 0, 0, 0] : isOutlined(z.h3) ? selectedLine : defaultLine,
+      getLineWidth: (z) => (isOutlined(z.h3) ? 2.5 : 1),
       lineWidthUnits: 'pixels',
       extruded: false,
       pickable: true,
