@@ -14,11 +14,13 @@ type Props = {
   onChange: (value: string) => void
   /** Show a search box (for long lists, like Select2). */
   searchable?: boolean
+  /** Small title shown at the top of the open list. */
+  heading?: string
   width?: number
 }
 
 /** A dropdown that looks like the other bar menus and, for long lists, filters as you type. */
-export function Combobox({ icon, label, value, options, onChange, searchable = false, width = 280 }: Props) {
+export function Combobox({ icon, label, value, options, onChange, searchable = false, heading, width = 280 }: Props) {
   const current = options.find((o) => o.value === value)
   return (
     <Popover
@@ -34,6 +36,7 @@ export function Combobox({ icon, label, value, options, onChange, searchable = f
           value={value}
           options={options}
           searchable={searchable}
+          heading={heading}
           onPick={(v) => {
             onChange(v)
             close()
@@ -49,12 +52,14 @@ function ComboList({
   value,
   options,
   searchable,
+  heading,
   onPick,
 }: {
   label: string
   value: string
   options: ComboOption[]
   searchable: boolean
+  heading?: string
   onPick: (value: string) => void
 }) {
   const [query, setQuery] = useState('')
@@ -78,6 +83,7 @@ function ComboList({
 
   return (
     <div className="combo-panel" onKeyDown={onKeyDown}>
+      {heading && <span className="sec combo-heading">{heading}</span>}
       {searchable && (
         <div className="combo-search">
           <SearchIcon size={15} />

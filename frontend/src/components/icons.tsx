@@ -99,3 +99,12 @@ export const LayersIcon = icon(
     <path d="m3 12.5 9 4.8 9-4.8M3 16.5l9 4.8 9-4.8" />
   </>,
 )
+export const CalendarIcon = icon(
+  <>
+    <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
+    <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
+  </>,
+)
+export const PhoneIcon = icon(
+  <path d="M6.6 4h2.7l1.4 3.8-1.9 1.3a10.4 10.4 0 0 0 5.1 5.1l1.3-1.9 3.8 1.4v2.7a1.8 1.8 0 0 1-1.9 1.8A14.6 14.6 0 0 1 4.8 5.9 1.8 1.8 0 0 1 6.6 4Z" />,
+)
