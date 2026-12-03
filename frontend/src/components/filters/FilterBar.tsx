@@ -78,6 +78,7 @@ export function FilterBar(props: Props) {
   return (
     <section className="filterbar" aria-label="Filtros del mapa">
       <div className="fb-row">
+        <span className="fb-title">Filtros:</span>
         <Combobox
           icon={<PinIcon size={16} />}
           label="Distrito"
@@ -115,12 +116,13 @@ export function FilterBar(props: Props) {
           }))}
           width={230}
         />
+        <span className="fb-sep" aria-hidden />
         <Popover
           icon={<FilterIcon size={16} />}
-          label="Filtros"
+          label="Criterios"
           badge={count}
           width={360}
-          title="Mostrar solo las zonas que cumplan…"
+          title="Mostrar solo las zonas que cumplan estos criterios"
         >
           <section className="pop-section">
             <span className="sec">Mostrar solo zonas con…</span>
