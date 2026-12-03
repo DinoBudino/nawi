@@ -1,0 +1,7 @@
+# LF line endings for everyone (Linux and Windows)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.parquet binary
+*.gpkg binary
+*.ps1 text eol=crlf

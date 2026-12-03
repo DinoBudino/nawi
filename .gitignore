@@ -1,0 +1,34 @@
+# Secrets
+.env
+*.env.local
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+
+# Data (large or licensed): produced by `uv run nawi pipeline run`
+data/raw/*
+data/processed/*
+!data/**/.gitkeep
+*.parquet
+*.gpkg
+
+# Notebooks
+.ipynb_checkpoints/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
