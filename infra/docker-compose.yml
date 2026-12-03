@@ -1,0 +1,29 @@
+# Ñawi database: PostgreSQL 16 + PostGIS 3.4. The schema is created by migrations:
+#   uv run nawi db upgrade   (from backend/)
+# Usage, from the repository root:  docker compose -f infra/docker-compose.yml --env-file .env up -d
+name: nawi
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: nawi-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nawi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nawi_local}
+      POSTGRES_DB: ${POSTGRES_DB:-nawi}
+    ports:
+      - "5432:5432"
+    volumes:
+      - nawi_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nawi} -d ${POSTGRES_DB:-nawi}"]
+      interval: 5s
+      retries: 10
+
+  # Extra (optional): real travel times with OSRM. Enable with --profile extra
+  # osrm:
+  #   image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+  #   profiles: ["extra"]
+
+volumes:
+  nawi_pgdata:
