@@ -1,0 +1,55 @@
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query
+
+from nawi.api.deps import ReposDep
+from nawi.schemas import ZoneDetailResponse, ZoneFilters, ZonesResponse
+from nawi.services import zones as zone_service
+
+router = APIRouter(prefix="/zones", tags=["zones"])
+
+Branch = Annotated[
+    str | None,
+    Query(max_length=80, description="Branch the minutes are measured from (default: nearest)"),
+]
+InclusionWeight = Annotated[
+    float, Query(ge=0, le=1, description="0 = prioritise growth, 1 = prioritise inclusion")
+]
+
+
+@router.get("")
+def list_zones(
+    repos: ReposDep,
+    inclusion_weight: InclusionWeight = 0.4,
+    max_minutes: Annotated[float | None, Query(gt=0, description="Max minutes to branch")] = None,
+    only_profitable: bool = True,
+    limit: Annotated[int | None, Query(gt=0)] = None,
+    query: Annotated[
+        str | None,
+        Query(min_length=1, max_length=80, description="Zone name or district, accents ignored"),
+    ] = None,
+    branch: Branch = None,
+) -> ZonesResponse:
+    """Prioritised zones (demo data until the model has written predictions)."""
+    filters = ZoneFilters(
+        query=query,
+        branch=branch,
+        inclusion_weight=inclusion_weight,
+        max_minutes=max_minutes,
+        only_profitable=only_profitable,
+        limit=limit,
+    )
+    return zone_service.list_zones(repos.zones, filters)
+
+
+@router.get("/{h3}")
+def get_zone(
+    h3: str, repos: ReposDep, inclusion_weight: InclusionWeight = 0.4, branch: Branch = None
+) -> ZoneDetailResponse:
+    """Everything shown in a zone's card, including the explanation of its score."""
+    zone = zone_service.get_zone(
+        repos.zones, h3, inclusion_weight, branch, catalog=repos.catalog.all()
+    )
+    if zone is None:
+        raise HTTPException(status_code=404, detail=f"Zone {h3} has no score")
+    return ZoneDetailResponse(source=repos.zones.source, synthetic=repos.zones.synthetic, zone=zone)

@@ -22,6 +22,9 @@ dependencies = [
     "pyarrow>=26.0.1",
 ]
 
+[project.scripts]
+nawi = "nawi.cli:app"
+
 [dependency-groups]
 dev = ["pytest>=8.3", "httpx>=0.28", "ruff>=0.8"]
 # Modeling stack, heavy: install with `uv sync --group ml`

@@ -1,0 +1,278 @@
+"""Assistant entry point: GPT-4o mini with tools, or the rule-based demo without a key."""
+
+import json
+import re
+import time
+from typing import Any, Literal
+
+from nawi.agent import demo
+from nawi.agent.run import AgentRun
+from nawi.agent.suggestions import follow_ups
+from nawi.agent.tools import DEFINITIONS, Toolbox
+from nawi.config import Settings
+from nawi.repositories import Repositories
+from nawi.schemas import AssistantContext, AssistantResponse
+from nawi.text import normalize
+
+SYSTEM_PROMPT = """\
+You are the Ñawi assistant, a territorial-intelligence tool for Caja Trujillo branch \
+supervisors. The user sees a map of H3 zones next to this chat.
+
+Data rules:
+- Use only data returned by your tools; never invent figures. If the tools cannot answer \
+(e.g. historical delinquency, other institutions' data), say you do not have that data.
+- Any place name the user mentions (even one that is also a region, like "Cajamarca") may \
+be a zone or district of Trujillo: always look it up with find_zones(query=...) before \
+saying you have no data about it. A zone missing from the ranking usually has a \
+non-positive margin (is_profitable false): explain that with its figures.
+{data_rule}
+
+Map rules (the user must see what you talk about):
+- When you list or recommend zones: call locate_branch (no name = the user's branch) and \
+highlight_cells with the h3 of every zone you mention.
+- To explain why a zone ranks where it does, or to compare zones: get each zone's \
+"drivers" (find_zones with query=<name> already includes them; otherwise call \
+explain_zone), highlight the zones, and call open_zone when it is a single zone. Always \
+name the 2 or 3 drivers with the largest contribution, in plain words (e.g. "alta \
+densidad de población", "poca oferta financiera cerca"), and whether they raise or lower \
+the score.
+- When the user asks to prioritise growth or inclusion, to see another layer, or to turn \
+the near-branch filter on or off: call set_view so the sidebar matches your answer.
+- To rank zones by gap, margin or reliability, use find_zones(sort_by=...): \
+sort_by="certainty" returns the least reliable estimates first.
+
+Answer style:
+- Spanish, short: at most 5 sentences or a list of at most 4 zones, one line each.
+- Business language: never show h3 codes or internal fields (growth_score, \
+inclusion_score, priority, certainty as decimals). Say "alta/media/baja" instead.
+- Money in soles, e.g. "S/ 92 mil al año". Plain text only: no markdown (no **bold**, \
+headings, tables, bullets "-" or numbered lists). Join reasons in one or two sentences; \
+when listing zones, put one zone per line with no marker.
+- Units: potential, served and gap are numbers of customers (e.g. "brecha de ~3,300 \
+clientes"); only annual_margin is in soles. The zone's potential is potential_p50: the \
+total customers it could reach, already-served included (not additional ones); the gap is \
+what is left. potential_p10 and potential_p90 are only its range.
+- estimated_already_served_all_lenders estimates customers already served by the whole \
+financial system (province credit spread by population and nearness to financial points), \
+not the Caja's own customers: say "se estima que ~N ya tienen crédito con alguna entidad".
+- suggested_products and capture_actions come from the catalogue the Caja configures in \
+Ñawi: each product or action has criteria on the zone's figures (e.g. businesses >= 150), \
+not model output. Each one comes with its "rule": quote it when asked why. The weekly plan \
+rests on two editable assumptions (customers per advisor visit, default 50; most visits per \
+zone, default 3): pass customers_per_visit / max_visits_per_zone when the user changes them.
+- After capture_plan the app shows the plan as a grid under your answer: do not list \
+its zones and days again. Answer in one or two sentences (how many zones and visits, which \
+zone gets most visits) and mention that its assumptions (customers per visit, visits per \
+zone) can be changed in the plan card.
+"""
+LAYER_NAMES = {
+    "priority": "priority",
+    "gap": "gap (customers not yet served)",
+    "margin": "annual margin",
+    "certainty": "certainty of the estimate",
+}
+GAVE_UP_ANSWER = "No pude terminar la consulta. Intenta formularla de otra manera."
+
+
+SYNTHETIC_RULE = '- The data is synthetic: end your answer with "(Datos sintéticos.)".'
+REAL_RULE = (
+    "- The data comes from real public sources (SBS, INEI, SUNAT, OpenStreetMap...) and "
+    "model estimates: never call it synthetic. Call figures estimates when relevant."
+)
+
+
+def _data_rule(run: AgentRun) -> str:
+    return SYNTHETIC_RULE if run.toolbox.repos.zones.synthetic else REAL_RULE
+
+
+def _context_prompt(context: AssistantContext) -> str:
+    parts = [f"Current inclusion_weight: {context.inclusion_weight:g} (0 = growth, 1 = inclusion)."]
+    if context.branch:
+        parts.append(
+            f"The user's branch is {context.branch}; minutes_to_branch in tool results are "
+            "measured from it."
+        )
+    if context.max_minutes:
+        parts.append(f"The user filters zones within {context.max_minutes:g} minutes.")
+    if context.layer:
+        parts.append(f"The map is coloured by {LAYER_NAMES[context.layer]}.")
+    if context.selected_zone:
+        parts.append(
+            f"The user has the card of zone {context.selected_zone} open: 'esta zona' means "
+            "it (explain_zone accepts that h3)."
+        )
+    return " ".join(parts)
+
+
+def answer(
+    message: str,
+    repos: Repositories,
+    settings: Settings,
+    context: AssistantContext | None = None,
+    max_steps: int = 5,
+) -> AssistantResponse:
+    started = time.perf_counter()
+    run = AgentRun(Toolbox(repos, context))
+    mode, text, suggestions = respond(message, run, settings, max_steps)
+    return AssistantResponse(
+        mode=mode,
+        answer=text,
+        synthetic=repos.zones.synthetic,
+        tool_calls=run.tool_calls,
+        actions=run.actions,
+        plan=run.plan,
+        suggestions=suggestions,
+        elapsed_ms=round((time.perf_counter() - started) * 1000),
+    )
+
+
+def respond(
+    message: str, run: AgentRun, settings: Settings, max_steps: int = 5
+) -> tuple[Literal["ai", "demo"], str, list[str]]:
+    """Answer through `run` (which records tools, results and actions): GPT or the demo."""
+    if settings.openai_api_key:
+        text = _finish(run, _ai_answer(message, run, settings, max_steps))
+        return "ai", text, follow_ups(run)
+    text, suggestions = demo.respond(message, run)
+    return "demo", text, suggestions
+
+
+SYNTHETIC_NOTE = "(Datos sintéticos.)"
+
+
+LIST_MARKER = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+", re.MULTILINE)
+
+
+def plain_text(text: str) -> str:
+    """The chat shows plain text: drop markdown bold and list markers the model still emits."""
+    return LIST_MARKER.sub("", text.replace("**", ""))
+
+
+def _single_zone_asked(calls: list[tuple[Any, Any]]) -> str | None:
+    """The h3 of the only zone the answer is about, if the run focused on exactly one."""
+    if any(c.name in ("capture_plan", "set_view") for c, _ in calls):
+        return None
+    if any(c.name == "find_zones" and not c.arguments.get("query") for c, _ in calls):
+        return None  # a ranking question, not a single zone
+    zones = {
+        r["zone"]["h3"]
+        for c, r in calls
+        if c.name == "explain_zone" and isinstance(r, dict) and "zone" in r
+    }
+    for c, r in calls:
+        if c.name == "find_zones" and isinstance(r, dict):
+            zones |= {z["h3"] for z in r.get("zones", [])}
+    return zones.pop() if len(zones) == 1 else None
+
+
+def _finish(run: AgentRun, text: str) -> str:
+    """Guarantee what the user must always see, even when the model forgets it.
+
+    GPT-4o mini follows "always do X" instructions only most of the time (see
+    `uv run nawi eval-assistant`), so the map feedback and the synthetic-data note are
+    enforced here rather than left to the prompt.
+    """
+    kinds = {a.action for a in run.actions}
+    calls = list(zip(run.tool_calls, run.results, strict=True))
+    if "highlight" not in kinds:
+        explained = [
+            r["zone"]["h3"]
+            for c, r in calls
+            if c.name == "explain_zone" and isinstance(r, dict) and "zone" in r
+        ]
+        found = [
+            z["h3"]
+            for c, r in calls
+            if c.name == "find_zones" and isinstance(r, dict)
+            for z in r.get("zones", [])
+        ]
+        if explained or found:
+            run.call("highlight_cells", h3=list(dict.fromkeys(explained or found)))
+    if "select_zone" not in kinds and (single := _single_zone_asked(calls)):
+        run.call("open_zone", h3=single)  # a question about one zone opens its card
+    nearby_search = any(
+        (c.name == "find_zones" and c.arguments.get("max_minutes"))
+        or (c.name == "set_view" and c.arguments.get("near_branch"))
+        for c, _ in calls
+    )
+    if nearby_search and "focus" not in kinds:
+        run.call("locate_branch")
+    text = plain_text(text)
+    quoted_synthetic = any(isinstance(r, dict) and r.get("synthetic") for _, r in calls)
+    if quoted_synthetic and "sintetic" not in normalize(text):
+        text = f"{text.rstrip()}\n\n{SYNTHETIC_NOTE}"
+    return text
+
+
+def _ai_answer(message: str, run: AgentRun, settings: Settings, max_steps: int) -> str:
+    from openai import OpenAI
+
+    client = OpenAI(api_key=settings.openai_api_key)
+    messages: list[dict[str, Any]] = [
+        {
+            "role": "system",
+            "content": SYSTEM_PROMPT.format(data_rule=_data_rule(run))
+            + f"\nCurrent screen: {_context_prompt(run.toolbox.context)}",
+        },
+        {"role": "user", "content": message},
+    ]
+    for _ in range(max_steps):
+        completion = client.chat.completions.create(
+            model=settings.openai_model, messages=messages, tools=DEFINITIONS
+        )
+        reply = completion.choices[0].message
+        if not reply.tool_calls:
+            return reply.content or ""
+        messages.append(reply.model_dump(exclude_none=True))
+        for call in reply.tool_calls:
+            args = json.loads(call.function.arguments or "{}")
+            result = run.call(call.function.name, **args)
+            content = json.dumps(for_model(call.function.name, result))
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
+    return GAVE_UP_ANSWER
+
+
+# Fields GPT should not quote: internal scores (it echoed "score de crecimiento 0.866").
+_HIDDEN_FROM_MODEL = ("growth_score", "inclusion_score")
+
+
+def _zone_view(zone: dict[str, Any]) -> dict[str, Any]:
+    """A zone as GPT sees it: each suggestion travels with the rule that produced it, so
+    explanations quote the rule instead of inventing one."""
+    view = {k: v for k, v in zone.items() if k not in _HIDDEN_FROM_MODEL}
+    if "suggested_products" in view:
+        reasons = view.pop("product_reasons", {})
+        view["suggested_products"] = [
+            {"product": p, "rule": reasons.get(p)} for p in view["suggested_products"]
+        ]
+    if "capture_actions" in view:
+        reasons = view.pop("action_reasons", {})
+        view["capture_actions"] = [
+            {"action": a, "rule": reasons.get(a)} for a in view["capture_actions"]
+        ]
+    return view
+
+
+def for_model(tool: str, result: Any) -> Any:
+    """What GPT receives from a tool. The run keeps the full result (map, plan grid, chips)."""
+    if not isinstance(result, dict):
+        return result
+    view = dict(result)
+    if "zone" in view:
+        view["zone"] = _zone_view(view["zone"])
+    if "zones" in view:
+        view["zones"] = [_zone_view(z) for z in view["zones"]]
+    if tool == "capture_plan" and "plan" in view:
+        plan = view.pop("plan")
+        items = plan.get("items", [])
+        most = max((i["visits"] for i in items), default=0)
+        view["plan_summary"] = {
+            "advisors": plan.get("advisors"),
+            "zones": len(items),
+            "total_visits": plan.get("total_visits"),
+            "customers_per_visit": plan.get("customers_per_visit"),
+            "max_visits_per_zone": plan.get("max_visits_per_zone"),
+            "zones_with_most_visits": [i["name"] for i in items if i["visits"] == most],
+            "note": "the full grid (zones x days) is shown to the user under your answer",
+        }
+    return view
