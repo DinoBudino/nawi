@@ -1,0 +1,157 @@
+"""Features per H3 cell of Trujillo, built from the processed sources.
+
+Population: Meta points (30 m) summed per cell and rescaled so each district adds up to its
+2024 population. Businesses: SUNAT active taxpayers of the district spread over its cells in
+proportion to buildings (Open Buildings), plus OSM businesses. Access: straight-line
+distance to the nearest Caja Trujillo branch turned into minutes. Competition: banks and
+ATMs of other institutions (OSM) within ~1 km. Financial access: closeness to the 5
+nearest banks, ATMs or branches of any institution (see scoring.financial_access).
+"""
+
+import geopandas as gpd
+import h3
+import numpy as np
+import pandas as pd
+
+from nawi.geo.branches import TRUJILLO_BRANCHES
+from nawi.modeling.scoring import financial_access
+
+PROVINCE = "TRUJILLO"
+MIN_POPULATION = 100  # cells with fewer people are desert, sea or farmland
+DETOUR = 1.35  # road distance / straight-line distance
+URBAN_KMH = 20.0  # effective speed in city traffic
+COMPETITION_KM = 1.0
+EARTH_KM = 6371.0
+# Alto Trujillo (2021) was split from El Porvenir; older estimates (2024) count its people
+# under El Porvenir. The 2025 census has its own figure; development indicators do not.
+NEW_DISTRICT_PARENT = {"130112": "130102"}
+
+
+def _haversine_km(lat1, lng1, lat2, lng2):
+    lat1, lng1, lat2, lng2 = map(np.radians, (lat1, lng1, lat2, lng2))
+    a = (
+        np.sin((lat2 - lat1) / 2) ** 2
+        + np.cos(lat1) * np.cos(lat2) * np.sin((lng2 - lng1) / 2) ** 2
+    )
+    return 2 * EARTH_KM * np.arcsin(np.sqrt(a))
+
+
+def _to_cell(df: pd.DataFrame, resolution: int) -> pd.Series:
+    return pd.Series(
+        [h3.latlng_to_cell(lat, lng, resolution) for lat, lng in zip(df.lat, df.lng, strict=True)],
+        index=df.index,
+    )
+
+
+def _points(df: pd.DataFrame) -> gpd.GeoDataFrame:
+    return gpd.GeoDataFrame(df, geometry=gpd.points_from_xy(df.lng, df.lat), crs="EPSG:4326")
+
+
+def build_cells(
+    districts: gpd.GeoDataFrame,
+    meta: pd.DataFrame,
+    buildings: pd.DataFrame,
+    osm: pd.DataFrame,
+    taxpayers: pd.DataFrame,
+    resolution: int = 8,
+) -> pd.DataFrame:
+    """One row per populated H3 cell of Trujillo province with model and score features."""
+    province = districts[districts["province"] == PROVINCE].to_crs("EPSG:4326")
+    zones = province[["ubigeo", "district", "population", "geometry"]]
+
+    # Population: Meta points → district → scaled to the official figure (Censo 2025).
+    people = gpd.sjoin(_points(meta), zones, how="inner", predicate="within")
+    people["h3"] = _to_cell(people, resolution)
+    official = zones.set_index("ubigeo")["population"]
+    # A district without its own figure shares its parent's (scaled together).
+    merge = {
+        child: parent
+        for child, parent in NEW_DISTRICT_PARENT.items()
+        if official.get(child, 0) <= 0
+    }
+    people["scale_group"] = people["ubigeo"].replace(merge)
+    meta_total = people.groupby("scale_group")["population_left"].sum()
+    factor = (official / meta_total).dropna()
+    people["people"] = people["population_left"] * people["scale_group"].map(factor)
+
+    by_cell = people.groupby(["h3", "ubigeo"])["people"].sum().reset_index()
+    main = by_cell.sort_values("people").drop_duplicates("h3", keep="last")
+    cells = (
+        by_cell.groupby("h3")["people"]
+        .sum()
+        .rename("population")
+        .to_frame()
+        .join(main.set_index("h3")["ubigeo"])
+        .reset_index()
+    )
+
+    # Buildings and OSM points per cell.
+    b = buildings.copy()
+    b["h3"] = _to_cell(b, resolution)
+    built = b.groupby("h3").agg(buildings=("area_m2", "size"), built_area_m2=("area_m2", "sum"))
+    o = osm.copy()
+    o["h3"] = _to_cell(o, resolution)
+    biz = o[o["kind"] == "business"].groupby("h3").size().rename("osm_businesses")
+    cells = cells.join(built, on="h3").join(biz, on="h3")
+    cells[["buildings", "built_area_m2", "osm_businesses"]] = cells[
+        ["buildings", "built_area_m2", "osm_businesses"]
+    ].fillna(0)
+
+    # SUNAT taxpayers of each district spread by buildings.
+    active = taxpayers.set_index("ubigeo")["active_taxpayers"]
+    share = cells["buildings"] / cells.groupby("ubigeo")["buildings"].transform("sum").replace(0, 1)
+    cells["taxpayers"] = cells["ubigeo"].map(active).fillna(0) * share
+
+    cells = cells[cells["population"] >= MIN_POPULATION].copy()
+    centers = np.array([h3.cell_to_latlng(c) for c in cells["h3"]])
+    cells["lat"], cells["lng"] = centers[:, 0], centers[:, 1]
+    cells["area_km2"] = [h3.cell_area(c, unit="km^2") for c in cells["h3"]]
+
+    # Access: nearest Caja Trujillo branch.
+    blat = np.array([b.lat for b in TRUJILLO_BRANCHES])
+    blng = np.array([b.lng for b in TRUJILLO_BRANCHES])
+    dist = _haversine_km(
+        cells["lat"].to_numpy()[:, None], cells["lng"].to_numpy()[:, None], blat, blng
+    )
+    nearest = dist.argmin(axis=1)
+    cells["branch_km"] = dist.min(axis=1)
+    cells["nearest_branch"] = [TRUJILLO_BRANCHES[i].name for i in nearest]
+    cells["minutes_to_branch"] = cells["branch_km"] * DETOUR / URBAN_KMH * 60
+    # Minutes to every branch: an advisor works from their own branch, not the nearest one.
+    minutes = np.round(dist * DETOUR / URBAN_KMH * 60, 1)
+    names = [b.name for b in TRUJILLO_BRANCHES]
+    cells["minutes_by_branch"] = [dict(zip(names, row.tolist(), strict=True)) for row in minutes]
+
+    # Competition: other institutions' banks/ATMs within ~1 km.
+    fin = osm[(osm["kind"] == "financial") & ~osm["name"].str.lower().str.contains("caja trujillo")]
+    fd = _haversine_km(
+        cells["lat"].to_numpy()[:, None],
+        cells["lng"].to_numpy()[:, None],
+        fin["lat"].to_numpy(),
+        fin["lng"].to_numpy(),
+    )
+    cells["competitors"] = (fd <= COMPETITION_KM).sum(axis=1)
+    # Nearest financial point of any institution: OSM banks/ATMs plus Caja Trujillo's own
+    # branches (OSM misses most of them).
+    all_fin = osm[osm["kind"] == "financial"]
+    ad = _haversine_km(
+        cells["lat"].to_numpy()[:, None],
+        cells["lng"].to_numpy()[:, None],
+        np.concatenate([all_fin["lat"].to_numpy(), blat]),
+        np.concatenate([all_fin["lng"].to_numpy(), blng]),
+    )
+    cells["financial_km"] = ad.min(axis=1)
+    cells["financial_access"] = financial_access(ad)
+
+    # District attributes and model features.
+    attrs = province.set_index("ubigeo")[["district", "income_per_capita", "years_of_education"]]
+    for child, parent in NEW_DISTRICT_PARENT.items():  # no indicators yet: inherit them
+        if child in attrs.index and parent in attrs.index:
+            attrs.loc[child, ["income_per_capita", "years_of_education"]] = attrs.loc[
+                parent, ["income_per_capita", "years_of_education"]
+            ]
+    cells = cells.join(attrs, on="ubigeo")
+    cells["log_population_density"] = np.log1p(cells["population"] / cells["area_km2"])
+    cells["taxpayers_per_1000"] = cells["taxpayers"] * 1000 / cells["population"]
+    cells["businesses"] = (cells["taxpayers"] + cells["osm_businesses"]).round()
+    return cells.reset_index(drop=True)
