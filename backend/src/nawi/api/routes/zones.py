@@ -3,10 +3,12 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Path, Query
 from fastapi.responses import Response
 
-from nawi.api.deps import DbDep, ReposDep
+from nawi.api.deps import DbDep, ReposDep, ScopeDep
 from nawi.schemas import (
     MAX_TRAVEL_MINUTES,
     BusinessesResponse,
+    FieldBusinessIn,
+    FieldBusinessOut,
     ZoneDetailResponse,
     ZoneFilters,
     ZonesResponse,
@@ -83,3 +85,16 @@ def zone_businesses(
             headers={"Content-Disposition": f'attachment; filename="negocios-{h3}.csv"'},
         )
     return data
+
+
+@router.post("/{h3}/field-businesses", status_code=201)
+def record_field_business(
+    h3: H3_CELL, body: FieldBusinessIn, db: DbDep, scope: ScopeDep
+) -> FieldBusinessOut:
+    """A business found in the field: informal (no RUC), or the owner of a formal one."""
+    return business_service.record_field_business(db, scope, h3, body)
+
+
+@router.delete("/field-businesses/{record_id}", status_code=204)
+def delete_field_business(record_id: int, db: DbDep, scope: ScopeDep) -> None:
+    business_service.delete_field_business(db, scope, record_id)

@@ -159,6 +159,12 @@ export function ZoneDrawer(props: Props) {
                 <>
                   {' · '}
                   <strong>{formatNumber(placed.total)}</strong> ubicados por dirección
+                  {placed.field.length > 0 && (
+                    <>
+                      {' · '}
+                      <strong>{formatNumber(placed.field.length)}</strong> en campo
+                    </>
+                  )}
                 </>
               )}
               {' · '}
@@ -257,6 +263,7 @@ export function ZoneDrawer(props: Props) {
           zoneName={zone.name}
           estimate={zone.businesses}
           preloaded={placed ?? undefined}
+          onChange={(data) => setLocated({ h3: zone.h3, data })}
           onClose={() => setShowBusinesses(false)}
         />
       )}

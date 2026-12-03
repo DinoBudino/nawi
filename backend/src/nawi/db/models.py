@@ -431,6 +431,29 @@ class RccDebt(Base):
     period: Mapped[str] = mapped_column(String(7))
 
 
+class FieldBusiness(Base):
+    """A business an advisor found in the field: informal ones, or the owner of a formal one.
+
+    Public data has neither: SUNAT lists only formal businesses and names the owner only for
+    natural persons. These records fill that gap as the pilot is used.
+    """
+
+    __tablename__ = "field_businesses"
+    __table_args__ = {"schema": "app"}
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    h3: Mapped[str] = mapped_column(String(15), ForeignKey("core.cells.h3"), index=True)
+    advisor_id: Mapped[int] = mapped_column(ForeignKey("app.users.id"), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    name: Mapped[str] = mapped_column(Text)
+    ruc: Mapped[str | None] = mapped_column(String(11), index=True)  # None: informal
+    owner_name: Mapped[str | None] = mapped_column(Text)
+    activity: Mapped[str | None] = mapped_column(Text)  # giro: bodega, taller…
+    notes: Mapped[str | None] = mapped_column(Text)
+    lat: Mapped[float | None]
+    lng: Mapped[float | None]
+
+
 class ClientActivity(Base):
     """A contact an advisor made with a client or prospect, and how it ended."""
 

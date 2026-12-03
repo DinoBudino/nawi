@@ -794,6 +794,10 @@ input.search[type='date'], input.search[type='number'] { min-width: 0; color: va
 .lv-calle { --lv: #6f5bb5; }
 .lv-google_calle { --lv: #c27c0e; }
 .lv-urbanizacion { --lv: #8a8f98; }
+.lv-campo { --lv: #d9480f; }
+.level.lv-campo { margin-left: 6px; }
+.field-biz { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--brand); cursor: pointer; font: inherit; text-decoration: underline; }
 .biz-levels .dot[class*='lv-'], .biz-map .pt[class*='lv-'] { background: var(--lv); fill: var(--lv); }
 .level[class*='lv-'] { background: color-mix(in srgb, var(--lv, var(--muted)) 16%, transparent); color: var(--lv, var(--muted)); }
 @media (max-width: 900px) { .biz-layout { grid-template-columns: minmax(0, 1fr); } }
