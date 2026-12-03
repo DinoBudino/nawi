@@ -11,6 +11,7 @@ from typing import Any
 
 from nawi.repositories import Repositories
 from nawi.schemas import (
+    MAX_TRAVEL_MINUTES,
     NEAR_BRANCH_MINUTES,
     AssistantContext,
     FocusAction,
@@ -108,7 +109,8 @@ DEFINITIONS: list[dict[str, Any]] = [
                         "type": "number",
                         "description": (
                             "Only zones within this many minutes of the branch (the user's "
-                            "own branch unless `branch` is given)"
+                            "own branch unless `branch` is given). At most 150 (2 h 30 min, "
+                            "the longest an advisor travels)."
                         ),
                     },
                     "branch": _BRANCH,
@@ -163,8 +165,9 @@ DEFINITIONS: list[dict[str, Any]] = [
                     "max_minutes": {
                         "type": "number",
                         "description": (
-                            "Only zones within this many minutes of the branch. Omit it to use "
-                            "the user's current distance filter; 0 = the whole city."
+                            "Only zones within this many minutes of the branch (at most 150). "
+                            "Omit it to use the user's current distance filter; 0 = the whole "
+                            "city."
                         ),
                     },
                     "branch": _BRANCH,
@@ -250,6 +253,13 @@ def _compact(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", normalize(text))
 
 
+def _cap_minutes(minutes: float | None) -> float | None:
+    """The model may ask for more than an advisor ever travels: cap it instead of failing."""
+    if minutes is None or minutes <= 0:
+        return None
+    return min(minutes, MAX_TRAVEL_MINUTES)
+
+
 class Toolbox:
     """Binds tool implementations to repositories and to what the user is looking at."""
 
@@ -292,7 +302,7 @@ class Toolbox:
         filters = ZoneFilters(
             query=query or None,
             branch=self._branch(branch),
-            max_minutes=max_minutes,
+            max_minutes=_cap_minutes(max_minutes),
             only_profitable=only_profitable,
             inclusion_weight=self._weight(inclusion_weight),
         )
@@ -375,7 +385,7 @@ class Toolbox:
         elif max_minutes <= 0:
             max_minutes = None  # whole city
         filters = ZoneFilters(
-            max_minutes=max_minutes,
+            max_minutes=_cap_minutes(max_minutes),
             inclusion_weight=self._weight(inclusion_weight),
             branch=self._branch(branch),
         )

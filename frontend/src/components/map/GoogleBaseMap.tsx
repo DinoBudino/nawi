@@ -4,6 +4,7 @@ import { APIProvider, ColorScheme, ControlPosition, Map, useMap } from '@vis.gl/
 import { buildLayers, findZone, type LayerOptions } from './layers'
 import { CENTER, FOCUS_ZOOM, ZOOM } from './config'
 import { CAMERA_MOVE_MS, easeOutCubic, longitudeWithCardOffset, projectGooglePoint, zoneInComfortableView } from './motion'
+import { animateSelectionBorder } from './selectionBorder'
 import { zoneTooltip } from './tooltip'
 
 type Camera = { center: { lat: number; lng: number }; zoom: number }
@@ -44,16 +45,22 @@ function DeckOverlay({ carried, ...props }: LayerOptions & { carried: boolean })
   const overlay = useMemo(() => new GoogleMapsOverlay({ interleaved: true, getTooltip: zoneTooltip }), [])
   const { zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, focus } = props
   const cancelMotion = useRef<(() => void) | null>(null)
+  const layers = useMemo(
+    () => buildLayers({ zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark }),
+    [zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark],
+  )
   useEffect(() => {
     if (!map) return
     overlay.setMap(map)
     return () => overlay.setMap(null)
   }, [map, overlay])
   useEffect(() => {
-    overlay.setProps({
-      layers: buildLayers({ zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark }),
-    })
-  }, [overlay, zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark])
+    if (!findZone(zones, unprofitable, selected) || !selected) {
+      overlay.setProps({ layers })
+      return
+    }
+    return animateSelectionBorder(selected, Boolean(dark), (border) => overlay.setProps({ layers: [...layers, border] }))
+  }, [overlay, layers, zones, unprofitable, selected, dark])
 
   const target = findZone(zones, unprofitable, selected)
   const targetLat = target?.lat

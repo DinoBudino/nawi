@@ -1,9 +1,17 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi.responses import Response
 
-from nawi.api.deps import ReposDep
-from nawi.schemas import ZoneDetailResponse, ZoneFilters, ZonesResponse
+from nawi.api.deps import DbDep, ReposDep
+from nawi.schemas import (
+    MAX_TRAVEL_MINUTES,
+    BusinessesResponse,
+    ZoneDetailResponse,
+    ZoneFilters,
+    ZonesResponse,
+)
+from nawi.services import businesses as business_service
 from nawi.services import zones as zone_service
 
 router = APIRouter(prefix="/zones", tags=["zones"])
@@ -21,9 +29,11 @@ InclusionWeight = Annotated[
 def list_zones(
     repos: ReposDep,
     inclusion_weight: InclusionWeight = 0.4,
-    max_minutes: Annotated[float | None, Query(gt=0, description="Max minutes to branch")] = None,
+    max_minutes: Annotated[
+        float | None, Query(gt=0, le=MAX_TRAVEL_MINUTES, description="Max minutes to branch")
+    ] = None,
     only_profitable: bool = True,
-    limit: Annotated[int | None, Query(gt=0)] = None,
+    limit: Annotated[int | None, Query(gt=0, le=MAX_TRAVEL_MINUTES)] = None,
     query: Annotated[
         str | None,
         Query(min_length=1, max_length=80, description="Zone name or district, accents ignored"),
@@ -53,3 +63,23 @@ def get_zone(
     if zone is None:
         raise HTTPException(status_code=404, detail=f"Zone {h3} has no score")
     return ZoneDetailResponse(source=repos.zones.source, synthetic=repos.zones.synthetic, zone=zone)
+
+
+H3_CELL = Annotated[str, Path(pattern=r"^[0-9a-f]{15}$")]
+
+
+@router.get("/{h3}/businesses", response_model=BusinessesResponse)
+def zone_businesses(
+    h3: H3_CELL,
+    db: DbDep,
+    format: Annotated[Literal["json", "csv"], Query()] = "json",
+):
+    """Active SUNAT businesses placed in the zone, with address and (RUC 10) owner."""
+    data = business_service.zone_businesses(db, h3)
+    if format == "csv":
+        return Response(
+            "﻿" + business_service.to_csv(data),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="negocios-{h3}.csv"'},
+        )
+    return data

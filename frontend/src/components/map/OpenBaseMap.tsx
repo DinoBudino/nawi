@@ -5,6 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { buildLayers, findZone, type LayerOptions } from './layers'
 import { CENTER, FOCUS_ZOOM, OPEN_MAP_STYLE, OPEN_MAP_STYLE_DARK, ZOOM } from './config'
 import { CAMERA_MOVE_MS, ZONE_CARD_OFFSET_PX, easeOutCubic, zoneInComfortableView } from './motion'
+import { animateSelectionBorder } from './selectionBorder'
 import { zoneTooltip } from './tooltip'
 
 function DeckOverlay(props: LayerOptions) {
@@ -17,8 +18,12 @@ function DeckOverlay(props: LayerOptions) {
     [zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark],
   )
   useEffect(() => {
-    overlay.setProps({ layers })
-  }, [overlay, layers])
+    if (!findZone(zones, unprofitable, selected) || !selected) {
+      overlay.setProps({ layers })
+      return
+    }
+    return animateSelectionBorder(selected, Boolean(dark), (border) => overlay.setProps({ layers: [...layers, border] }))
+  }, [overlay, layers, zones, unprofitable, selected, dark])
   return null
 }
 

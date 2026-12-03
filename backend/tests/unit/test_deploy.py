@@ -5,7 +5,7 @@ import base64
 import pytest
 from fastapi.testclient import TestClient
 
-from nawi.api.deps import get_repositories
+from nawi.api.deps import GUEST, current_user, get_repositories
 from nawi.api.main import create_app
 from nawi.config import Settings, get_settings
 
@@ -18,6 +18,7 @@ def make_client(monkeypatch, demo_repos, tmp_path):
         get_settings.cache_clear()
         app = create_app()
         app.dependency_overrides[get_repositories] = lambda: demo_repos
+        app.dependency_overrides[current_user] = lambda: GUEST
         return TestClient(app)
 
     yield make

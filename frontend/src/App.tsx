@@ -12,7 +12,7 @@ import { SearchBox } from './components/map/SearchBox'
 import type { SearchResult } from './components/map/search'
 import { ChatIcon } from './components/icons'
 import { RankingPanel } from './components/ranking/RankingPanel'
-import { TopBar } from './components/TopBar'
+import { TopBar, type NavItem } from './components/TopBar'
 import { ZoneCard } from './components/zone/ZoneCard'
 import { ZoneDrawer } from './components/zone/ZoneDrawer'
 import { useZoneDetail } from './hooks/useZoneDetail'
@@ -28,22 +28,45 @@ import {
   type ZoneFilterState,
 } from './filters'
 import { downloadText, zonesToCsv } from './format'
-import { CURRENT_USER } from './session'
-import { useTheme } from './theme'
+import { homeBranch, useSession } from './session'
+import type { Theme } from './theme'
 
-export default function App() {
-  const [theme, toggleTheme] = useTheme()
+type Props = {
+  theme: Theme
+  onToggleTheme: () => void
+  nav: NavItem[]
+  view: string
+  onNavigate: (id: string) => void
+  /** Show only these zones (an advisor's assigned zones). */
+  onlyZones?: Set<string> | null
+  /** Extra button on the zone card, e.g. "Asignar zona" for a branch leader. */
+  zoneAction?: { label: string; run: (h3: string) => void } | null
+  defaultDistance?: Distance
+}
+
+/** The map workspace: filters, map, ranking, zone card and the assistant. */
+export default function App({
+  theme,
+  onToggleTheme: toggleTheme,
+  nav,
+  view,
+  onNavigate,
+  onlyZones = null,
+  zoneAction = null,
+  defaultDistance = DEFAULT_DISTANCE,
+}: Props) {
+  const { user } = useSession()
   const [catalogOpen, setCatalogOpen] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
   const catalogChanged = useCallback(() => setCatalogVersion((v) => v + 1), [])
   const [metric, setMetric] = useState<MapMetric>('priority')
   const [inclusionWeight, setInclusionWeight] = useState(0.4)
-  const [distance, setDistance] = useState<Distance>(DEFAULT_DISTANCE)
+  const [distance, setDistance] = useState<Distance>(defaultDistance)
   const [filters, setFilters] = useState<ZoneFilterState>(NO_FILTERS)
   const [selected, setSelected] = useState<string | null>(null)
   const [highlighted, setHighlighted] = useState<Set<string>>(new Set())
   const [branches, setBranches] = useState<Branch[]>([])
-  const [branch, setBranch] = useState<string | null>(CURRENT_USER.branch) // minutes are measured from it
+  const [branch, setBranch] = useState<string | null>(homeBranch(user)) // minutes are measured from it
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [focus, setFocus] = useState<MapFocus | null>(null)
   const [assistantBusy, setAssistantBusy] = useState(false)
@@ -64,7 +87,10 @@ export default function App() {
     only_profitable: true,
   })
   // Distance and positive margin are applied by the API; the other filters here.
-  const zones = useMemo(() => applyFilters(data?.zones ?? [], filters), [data, filters])
+  const zones = useMemo(() => {
+    const all = applyFilters(data?.zones ?? [], filters)
+    return onlyZones ? all.filter((z) => onlyZones.has(z.h3)) : all
+  }, [data, filters, onlyZones])
   // Non-profitable zones drawn apart (grey / dashed); they follow only the district filter.
   const unprofitable = useMemo(
     () => (data?.unprofitable ?? []).filter((z) => !filters.district || z.district === filters.district),
@@ -189,9 +215,12 @@ export default function App() {
   return (
     <div className={`app ${chatOpen ? '' : 'chat-closed'}`}>
       <TopBar
-        synthetic={synthetic}
+        synthetic
         theme={theme}
         onToggleTheme={toggleTheme}
+        nav={nav}
+        view={view}
+        onNavigate={onNavigate}
         onOpenCatalog={() => setCatalogOpen(true)}
         chatOpen={chatOpen}
         onToggleChat={toggleChat}
@@ -276,6 +305,7 @@ export default function App() {
               onClose={closeZone}
               onOpenDetail={() => setDrawerOpen(true)}
               pending={zonePending}
+              action={zoneAction ? { label: zoneAction.label, run: () => zoneAction.run(visibleZone.h3) } : null}
             />
           ))}
         </MapView>

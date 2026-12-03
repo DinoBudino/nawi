@@ -17,6 +17,8 @@ from nawi.geo.grid import to_centroid, to_polygon
 
 CELLS_FILE = "cells.parquet"
 MODEL_FILE = "models/potential.pkl"
+LOCATED_FILE = "sunat_businesses_trujillo.parquet"
+LOCATED_FILE_COLUMNS = ["ubigeo", "geocode_level", "lat", "lng"]
 
 
 def load_inputs(processed: Path) -> dict[str, Any]:
@@ -27,6 +29,12 @@ def load_inputs(processed: Path) -> dict[str, Any]:
         "meta": pd.read_parquet(processed / "meta_population_trujillo.parquet"),
         "buildings": pd.read_parquet(processed / "open_buildings_trujillo.parquet"),
         "osm": pd.read_parquet(processed / "osm_points_trujillo.parquet"),
+        # SUNAT businesses placed from their address (optional: `nawi businesses locate`).
+        "located": (
+            pd.read_parquet(processed / LOCATED_FILE, columns=LOCATED_FILE_COLUMNS)
+            if (processed / LOCATED_FILE).exists()
+            else None
+        ),
     }
 
 
@@ -109,6 +117,7 @@ def write_branches(engine: Engine) -> int:
             [
                 {
                     "name": b.name,
+                    "sede": b.sede,
                     "is_pilot": b.is_pilot,
                     "is_control": b.is_control,
                     "h3": cell if (cell := h3.latlng_to_cell(b.lat, b.lng, 8)) in known else None,

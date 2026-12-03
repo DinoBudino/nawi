@@ -78,10 +78,16 @@ _SEEDS = (
 # fmt: on
 
 BRANCHES = [
-    {"name": "Ag. La Esperanza", "lat": -8.0720, "lng": -79.0480, "is_pilot": True},
-    {"name": "Ag. El Porvenir", "lat": -8.0830, "lng": -79.0050, "is_pilot": True},
-    {"name": "Ag. Trujillo Centro", "lat": -8.1110, "lng": -79.0270, "is_control": True},
-    {"name": "Ag. Víctor Larco", "lat": -8.1300, "lng": -79.0410, "is_control": True},
+    {
+        "name": "Sede Institucional",
+        "lat": -8.1121,
+        "lng": -79.0280,
+        "sede": "Sede 2",
+        "is_pilot": True,
+    },
+    {"name": "Ag. La Esperanza", "lat": -8.0810, "lng": -79.0452, "sede": "Sede 2"},
+    {"name": "Ag. El Porvenir", "lat": -8.0853, "lng": -79.0025, "sede": "Sede 1"},
+    {"name": "Ag. Óvalo Larco", "lat": -8.1227, "lng": -79.0396, "sede": "Sede 2"},
 ]
 
 

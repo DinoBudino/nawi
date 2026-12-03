@@ -6,7 +6,7 @@ type Props = { value: MapMetric; onChange: (metric: MapMetric) => void }
 export function LayerSelector({ value, onChange }: Props) {
   return (
     <section className="pop-section">
-      <span className="sec">Qué colorea el mapa</span>
+      <span className="sec">Visualizar por</span>
       <div className="layer-list" role="radiogroup" aria-label="Capa del mapa">
         {METRICS.map((m) => (
           <button
