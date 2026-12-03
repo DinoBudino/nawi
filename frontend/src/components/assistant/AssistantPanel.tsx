@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, type AssistantContext, type AssistantResponse, type MapAction, type Zone } from '../../api'
-import { ChevronRightIcon } from '../icons'
+import { ChevronRightIcon, SendIcon } from '../icons'
 import { PlanCard } from './PlanCard'
 import { compareTarget } from './questions'
 import { ToolCalls } from './ToolCalls'
@@ -221,7 +221,7 @@ export function AssistantPanel({
           aria-label="Pregunta al asistente"
         />
         <button className={pending ? 'stop' : ''} aria-label={pending ? 'Detener' : 'Enviar'}>
-          {pending ? '■' : '↑'}
+          {pending ? '■' : <SendIcon size={18} />}
         </button>
       </form>
       <p className="disclaimer">Responde solo con datos de Ñawi y puede equivocarse: revisa la ficha de cada zona.</p>
