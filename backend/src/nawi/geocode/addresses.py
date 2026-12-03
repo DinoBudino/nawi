@@ -41,6 +41,7 @@ MAX_STREET_TO_ZONE_M = 1_200  # farther than this, the street is another one wit
 ZONE_FROM_STREETS_M = 400  # streets of one urbanización must meet within this distance
 DOOR_MATCH_M = 300  # an OSM shop with the same name this close is the business itself
 DISTRICT_TOLERANCE_M = 250
+NEIGHBOUR_ZONE_M = 2_000  # SUNAT keeps old ubigeos (Alto Trujillo was part of El Porvenir)
 PLAZA_DE_ARMAS = (-79.02988, -8.11176)  # lng, lat
 
 STREET_TYPES = {
@@ -59,8 +60,10 @@ ZONE_WORDS = {
     "cooperativa", "coop", "conjunto", "habitacional", "residencial", "res", "sector", "sect",
     "barrio", "ba", "bar", "etapa", "et", "caserio", "cas", "centro", "poblado", "cp", "otr",
     "zona", "zon", "condominio", "cond", "asoc", "asociacion", "vivienda", "lotizacion", "lot",
-    "fundo", "anexo", "ampliacion", "amp", "parcelacion", "programa", "pv",
+    "fundo", "anexo", "ampliacion", "amp", "parcelacion", "programa", "pv", "zn",
+    "semi", "rustica", "semirustica", "cpme", "cpm",
 }  # fmt: skip
+ZONE_PREFIXES = {"cv", "ch", "cpme", "cpm"}  # «C.V. COVICORTI», «CPME. ALTO TRUJILLO»
 EMPTY = {"", "-", "--", "---", "----", "s/n", "sn"}
 LEGAL_SUFFIXES = re.compile(
     r"\b(s\.?\s?a\.?\s?c\.?|s\.?\s?r\.?\s?l\.?|e\.?\s?i\.?\s?r\.?\s?l\.?|s\.?\s?a\.?\s?a\.?|"
@@ -102,8 +105,12 @@ def _number(word: str, first: bool) -> str:
 
 def zone_key(name: str) -> str:
     """'Urbanización San Isidro 2ª Etapa' and 'SAN ISIDRO ET. 2' → 'san isidro 2'."""
-    words = [ABBREVIATIONS.get(w, w) for w in _words(name)]
-    words = [w for w in words if w not in ZONE_WORDS]
+    raw = [ABBREVIATIONS.get(w, w) for w in _words(name)]
+    while raw and (raw[0] in ZONE_PREFIXES or (len(raw[0]) == 1 and raw[0].isalpha())):
+        raw = raw[1:]
+    words = [w for w in raw if w not in ZONE_WORDS]
+    if not words and "centro" in raw:  # «CENTRO»: the historic centre (see build_index)
+        return "centro"
     words = [_number(w, i == 0) for i, w in enumerate(words)]
     numbers = [w for w in words if w.isdigit()]
     names = [w for w in words if not w.isdigit()]
@@ -159,6 +166,8 @@ class OsmIndex:
     zones: dict[tuple[str, str], Point] = field(default_factory=dict)
     zone_bases: dict[tuple[str, str], list[Point]] = field(default_factory=dict)
     shops: dict[str, list[Point]] = field(default_factory=dict)
+    default_zones: dict[str, Point] = field(default_factory=dict)  # used when no zone is written
+    _cache: dict[tuple[str, str], Point | None] = field(default_factory=dict, repr=False)
 
     def district_of(self, point: Point) -> str | None:
         for ubigeo, polygon in self.districts.items():
@@ -166,37 +175,113 @@ class OsmIndex:
                 return ubigeo
         return None
 
-    def in_district(self, point: Point, ubigeo: str) -> bool:
+    def in_district(
+        self, point: Point, ubigeo: str, tolerance: float = DISTRICT_TOLERANCE_M
+    ) -> bool:
         polygon = self.districts.get(ubigeo)
-        return polygon is None or polygon.distance(point) <= DISTRICT_TOLERANCE_M
+        return polygon is None or polygon.distance(point) <= tolerance
 
-    def street(self, ubigeo: str, key: str) -> list[LineString]:
-        """Pieces of the named street in the district; a close spelling if the exact fails."""
+    def street(self, ubigeo: str, key: str, *, by_surname: bool = True) -> list[LineString]:
+        """Pieces of the named street in the district; a close spelling if the exact fails.
+
+        SUNAT often writes only the surname («ORBEGOSO» for «Luis José de Orbegoso»): when
+        exactly one street of the district ends in those words, it is that one. Zone
+        inference turns this off (`by_surname=False`): a loose match there would move whole
+        urbanizaciones, not just one business.
+        """
         if not key:
             return []
         found = self.streets.get((ubigeo, key))
         if found:
             return found
-        close = difflib.get_close_matches(key, self.street_names.get(ubigeo, []), n=1, cutoff=0.9)
-        return self.streets.get((ubigeo, close[0]), []) if close else []
+        names = self.street_names.get(ubigeo, [])
+        close = difflib.get_close_matches(key, names, n=1, cutoff=0.9)
+        if close:
+            return self.streets.get((ubigeo, close[0]), [])
+        if by_surname and len(key) >= 5:
+            ends = [name for name in names if name.endswith(" " + key)]
+            if len(ends) == 1:
+                return self.streets[(ubigeo, ends[0])]
+        return []
 
     def zone(self, ubigeo: str, key: str) -> Point | None:
+        if (ubigeo, key) not in self._cache:
+            self._cache[(ubigeo, key)] = self._lookup(ubigeo, key)
+        return self._cache[(ubigeo, key)]
+
+    def _lookup(self, ubigeo: str, key: str) -> Point | None:
+        point = self._zone(ubigeo, key)
+        words = key.split()
+        cut = len(words) >= 3 and not words[-1].isdigit() and ARTICLES.isdisjoint(words[-2:])
+        if point is None and cut:  # «… ALTO TRUJILLO BARRI»: last word cut by SUNAT
+            point = self._zone(ubigeo, " ".join(words[:-1]))
+        return point
+
+    def foreign_zone(self, ubigeo: str, key: str) -> tuple[str, Point] | None:
+        """The zone in a neighbouring district, when SUNAT keeps an old ubigeo for it."""
+        home = self.districts.get(ubigeo)
+        if not key or home is None:
+            return None
+        found = [(u, p) for u in self.districts if u != ubigeo and (p := self.zone(u, key))]
+        if len(found) == 1 and home.distance(found[0][1]) <= NEIGHBOUR_ZONE_M:
+            return found[0]
+        return None
+
+    def _zone(self, ubigeo: str, key: str) -> Point | None:
         if not key:
             return None
         if (ubigeo, key) in self.zones:
             return self.zones[(ubigeo, key)]
         if len(key) >= 18:  # SUNAT cuts zone names at 25 characters
             starts = [p for (u, k), p in self.zones.items() if u == ubigeo and k.startswith(key)]
-            if len(starts) == 1:
-                return starts[0]
+            if starts:
+                return _together(starts)
         bases = self.zone_bases.get((ubigeo, zone_base(key)), [])
-        if len(bases) == 1:
-            return bases[0]
-        if bases:  # stages of one urbanización: their middle, if they lie together
-            middle = MultiPoint(bases).centroid
-            if max(p.distance(middle) for p in bases) <= 1_000:
-                return middle
-        return None
+        if bases:
+            return _together(bases)
+        spelled = self._same_spelling(ubigeo, key)
+        return self.zones[(ubigeo, spelled)] if spelled else None
+
+    def _same_spelling(self, ubigeo: str, key: str) -> str | None:
+        """A known zone written slightly differently: «MONTEMAR» = «Monte Mar», «WINCHANZAO» =
+        «Wichanzao». Stage numbers must be equal and only one candidate may qualify."""
+        words = key.split()
+        numbers = [w for w in words if w.isdigit()]
+        target = _compact(key)
+        if len(target) < 8 or words[-1] in ARTICLES:  # «LAS PALMERAS DE …»: cut, not misspelt
+            return None
+        found = [
+            k for u, k in self.zones
+            if u == ubigeo and [w for w in k.split() if w.isdigit()] == numbers
+            and _misspelt(target, _compact(k))
+        ]  # fmt: skip
+        return found[0] if len(found) == 1 else None
+
+
+SPELLING_RATIO = 0.92
+ARTICLES = {"el", "la", "los", "las", "de", "del"}
+
+
+def _misspelt(a: str, b: str) -> bool:
+    """Same name with a typo or a missing article; a prefix is a cut name, not a typo."""
+    if a == b:
+        return True
+    if a.startswith(b) or b.startswith(a):
+        return False
+    return difflib.SequenceMatcher(None, a, b).ratio() >= SPELLING_RATIO
+
+
+def _compact(key: str) -> str:
+    """'las torres de quevedo 2' → 'torresquevedo' (no articles, numbers or spaces)."""
+    return "".join(w for w in key.split() if w not in ARTICLES and not w.isdigit())
+
+
+def _together(points: list[Point], within: float = 1_000) -> Point | None:
+    """One point, or the middle of several (stages of one urbanización) if they lie together."""
+    if len(points) == 1:
+        return points[0]
+    middle = MultiPoint(points).centroid
+    return middle if max(p.distance(middle) for p in points) <= within else None
 
 
 def build_index(
@@ -245,6 +330,7 @@ def build_index(
     plaza = Point(to_xy(*PLAZA_DE_ARMAS))
     for key in ("trujillo", "cercado", "cercado trujillo", "centro historico", "centro"):
         index.zones.setdefault(("130101", key), plaza)
+    index.default_zones["130101"] = plaza
     _rebuild_bases(index)
 
     shops: dict[str, list[Point]] = defaultdict(list)
@@ -259,6 +345,7 @@ def build_index(
 
 
 def _rebuild_bases(index: OsmIndex) -> None:
+    index._cache.clear()
     bases: dict[tuple[str, str], list[Point]] = defaultdict(list)
     for (ubigeo, key), point in index.zones.items():
         bases[(ubigeo, zone_base(key))].append(point)
@@ -278,7 +365,7 @@ def infer_zones(index: OsmIndex, zone_streets: dict[tuple[str, str], set[str]]) 
             continue
         geoms = []
         for street in street_keys:
-            lines = index.street(ubigeo, street)
+            lines = index.street(ubigeo, street, by_surname=False)
             if lines:
                 geoms.append(MultiLineString(lines) if len(lines) > 1 else lines[0])
         if len(geoms) < 2:
@@ -291,6 +378,67 @@ def infer_zones(index: OsmIndex, zone_streets: dict[tuple[str, str], set[str]]) 
                 best = (score, point)
         if best and best[0] <= ZONE_FROM_STREETS_M and index.in_district(best[1], ubigeo):
             index.zones[(ubigeo, key)] = best[1]
+            added += 1
+    _rebuild_bases(index)
+    return added
+
+
+LANDMARK_CLUSTER_M = 600  # landmarks named after one zone must lie together
+
+
+def landmark_points(landmarks_osm: dict) -> list[tuple[str, Point]]:
+    """Named schools, markets, parks, churches… as (normalised name, point in metres)."""
+    points = []
+    for element in landmarks_osm["elements"]:
+        lat = element.get("lat", element.get("center", {}).get("lat"))
+        lng = element.get("lon", element.get("center", {}).get("lon"))
+        words = _words(element.get("tags", {}).get("name", ""))
+        if lat is not None and lng is not None and words:
+            points.append((f" {' '.join(words)} ", Point(to_xy(lng, lat))))
+    return points
+
+
+def infer_zones_from_landmarks(
+    index: OsmIndex, keys: Iterable[tuple[str, str]], landmarks: list[tuple[str, Point]]
+) -> int:
+    """Place urbanizaciones that OSM lacks by the landmarks named after them.
+
+    «I.E. Ingeniería» or «Mercado Zonal El Cortijo» sit in the urbanización of that name.
+    A zone is accepted only if every matching landmark is in its district and they lie
+    within ``LANDMARK_CLUSTER_M`` of their middle; otherwise the name is ambiguous.
+    """
+    added = 0
+    for ubigeo, key in keys:
+        if len(key) < 6 or index.zone(ubigeo, key) is not None:
+            continue
+        base = zone_base(key)
+        # Whole words; SUNAT may cut the last word at 25 characters, so 3+ words may end
+        # in a prefix («victor raul haya de la to» → «… de la torre»).
+        needles = [f" {base} "] + ([f" {base}"] if len(base.split()) >= 3 else [])
+        for needle in needles:
+            found = [p for text, p in landmarks if needle in text and index.in_district(p, ubigeo)]
+            if not found:
+                continue
+            middle = MultiPoint(found).centroid if len(found) > 1 else found[0]
+            if max(p.distance(middle) for p in found) <= LANDMARK_CLUSTER_M:
+                index.zones[(ubigeo, key)] = middle
+                added += 1
+            break
+    _rebuild_bases(index)
+    return added
+
+
+def add_manual_zones(index: OsmIndex, rows: Iterable[dict]) -> int:
+    """Zones placed by hand (ubigeo, zona, lat, lng); they win over every other source."""
+    added = 0
+    for row in rows:
+        key = zone_key(str(row.get("zona", "")))
+        try:
+            lat, lng = float(row["lat"]), float(row["lng"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if key and not (math.isnan(lat) or math.isnan(lng)):
+            index.zones[(str(row["ubigeo"]), key)] = Point(to_xy(lng, lat))
             added += 1
     _rebuild_bases(index)
     return added
@@ -345,6 +493,11 @@ def locate(
     """Best OSM-based position for one SUNAT address (keys already normalised)."""
     lines = index.street(ubigeo, street)
     zone_point = index.zone(ubigeo, zone)
+    tolerance = DISTRICT_TOLERANCE_M
+    if zone_point is None and (foreign := index.foreign_zone(ubigeo, zone)):
+        other, zone_point = foreign
+        lines = lines or index.street(other, street)
+        tolerance = NEIGHBOUR_ZONE_M
     point: Point | None = None
     level = "sin_ubicar"
     if lines and zone_point is not None:
@@ -354,14 +507,20 @@ def locate(
         else:
             point, level = zone_point, "urbanizacion"
     elif lines:
+        centre = index.default_zones.get(ubigeo) if not zone else None
         if _street_extent(lines) <= SHORT_STREET_M and _same_named_groups(lines) == 1:
             merged = MultiLineString(lines)
             point, level = merged.centroid, "calle"
             point = _closest_piece(lines, point)[1]
+        elif centre is not None:
+            # No zone written: a long street is placed on its stretch by the centre, if near.
+            distance, on_street = _closest_piece(lines, centre)
+            if distance <= MAX_STREET_TO_ZONE_M:
+                point, level = on_street, "calle"
     elif zone_point is not None:
         point, level = zone_point, "urbanizacion"
 
-    if point is not None and not index.in_district(point, ubigeo):
+    if point is not None and not index.in_district(point, ubigeo, tolerance):
         point, level = None, "sin_ubicar"
 
     shop_key = business_key(name) if name else ""
