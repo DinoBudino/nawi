@@ -7,5 +7,3 @@ export const CURRENT_USER = {
 }
 
 export const SCOPE = 'Trujillo metropolitano'
-
-export const DATA_SOURCES = 'INEI Censo 2025 · Meta · Open Buildings · SBS · SUNAT · OSM'

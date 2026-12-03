@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, type AssistantContext, type AssistantResponse, type MapAction, type Zone } from '../../api'
+import { ChevronRightIcon } from '../icons'
 import { PlanCard } from './PlanCard'
 import { compareTarget } from './questions'
 import { ToolCalls } from './ToolCalls'
@@ -56,6 +57,9 @@ type Props = {
   onActions: (actions: MapAction[]) => void
   onSelectZone: (h3: string) => void
   onBusyChange: (busy: boolean) => void
+  /** The panel can be hidden; it stays mounted so the conversation is kept. */
+  open: boolean
+  onClose: () => void
 }
 
 export function AssistantPanel({
@@ -66,6 +70,8 @@ export function AssistantPanel({
   onActions,
   onSelectZone,
   onBusyChange,
+  open,
+  onClose,
 }: Props) {
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
@@ -141,12 +147,15 @@ export function AssistantPanel({
   }
 
   return (
-    <aside className="assistant-panel">
+    <aside className={`assistant-panel ${open ? '' : 'closed'}`} aria-label="Asistente Ñawi" aria-hidden={!open}>
       <header>
         <span className="live" aria-hidden />
         <b>Asistente Ñawi</b>
         <span className="spacer" />
         <span className="small">IA · GPT-4o mini</span>
+        <button className="icon-btn" onClick={onClose} title="Ocultar el asistente" aria-label="Ocultar el asistente">
+          <ChevronRightIcon size={18} />
+        </button>
       </header>
 
       <div className="conversation" aria-live="polite">

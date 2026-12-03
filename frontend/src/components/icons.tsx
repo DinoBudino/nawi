@@ -1,0 +1,96 @@
+import type { ReactNode } from 'react'
+
+type IconProps = { size?: number }
+
+/** Outline icons (24 px grid, drawn with `currentColor`): no icon library needed. */
+function icon(children: ReactNode) {
+  return function Icon({ size = 16 }: IconProps) {
+    return (
+      <svg
+        className="icon"
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+        focusable="false"
+      >
+        {children}
+      </svg>
+    )
+  }
+}
+
+export const SearchIcon = icon(
+  <>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m20 20-4.2-4.2" />
+  </>,
+)
+export const CloseIcon = icon(<path d="M6 6l12 12M18 6 6 18" />)
+export const PinIcon = icon(
+  <>
+    <path d="M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11Z" />
+    <circle cx="12" cy="10" r="2.3" />
+  </>,
+)
+/** The agency: a little house. The map uses the same shape (see map/branches.ts). */
+export const HomeIcon = icon(<path d="M3.5 11 12 3.5 20.5 11M5.5 9.5V20h5v-5.5h3V20h5V9.5" />)
+export const ClockIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </>,
+)
+export const FileCsvIcon = icon(
+  <>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
+    <path d="M14 3v5h5M8.5 13h7M8.5 17h7M12 11v8" />
+  </>,
+)
+export const FilePdfIcon = icon(
+  <>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
+    <path d="M14 3v5h5M8.5 17c1.5-.5 2.6-2.4 3.5-5 .9 2.6 2 4.5 3.5 5-1.6.2-5-.4-7 0Z" />
+  </>,
+)
+export const TableIcon = icon(
+  <>
+    <rect x="3.5" y="5" width="17" height="14" rx="2" />
+    <path d="M3.5 10h17M3.5 14.5h17M9.5 5v14" />
+  </>,
+)
+export const ListIcon = icon(<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />)
+export const ChevronIcon = icon(<path d="m6 9 6 6 6-6" />)
+export const InfoIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 11v5.5M12 7.8h.01" />
+  </>,
+)
+export const ResetIcon = icon(<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5" />)
+export const BookIcon = icon(
+  <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5ZM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7.5h6" />,
+)
+export const SunIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" />
+  </>,
+)
+export const MoonIcon = icon(<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" />)
+export const ChatIcon = icon(<path d="M4.5 5.5h15a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 3.5V17h-2A1.5 1.5 0 0 1 3 15.5V7a1.5 1.5 0 0 1 1.5-1.5Z" />)
+export const ChevronRightIcon = icon(<path d="m9 6 6 6-6 6" />)
+export const CheckIcon = icon(<path d="m5 12.5 4.5 4.5L19 7.5" />)
+export const DownloadIcon = icon(<path d="M12 4v11m0 0-4-4m4 4 4-4M5 19.5h14" />)
+export const FilterIcon = icon(<path d="M4 5.5h16l-6 7.2V19l-4 1.5v-7.8Z" />)
+export const LayersIcon = icon(
+  <>
+    <path d="m12 3.5 9 4.8-9 4.8-9-4.8Z" />
+    <path d="m3 12.5 9 4.8 9-4.8M3 16.5l9 4.8 9-4.8" />
+  </>,
+)

@@ -1,9 +1,9 @@
 import { H3HexagonLayer } from '@deck.gl/geo-layers'
 import { PathStyleExtension, type PathStyleExtensionProps } from '@deck.gl/extensions'
-import { PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers'
+import { IconLayer, PathLayer, PolygonLayer, TextLayer } from '@deck.gl/layers'
 import { cellToBoundary } from 'h3-js'
 import type { Branch, UnprofitableZone, Zone } from '../../api'
-import { BRANCH_ROLES, branchRole } from './branches'
+import { BRANCH_ROLES, branchRole, houseIconUrl, type BranchRole } from './branches'
 import { metricScale, type MapMetric } from './metrics'
 
 type Rgb = [number, number, number]
@@ -31,9 +31,22 @@ export const INCLUSION_LINE: Rgb = [43, 122, 131]
 const SATURATED_FILL_DARK: Rgb = [110, 104, 98]
 const INCLUSION_LINE_DARK: Rgb = [110, 196, 205]
 
+const HOUSE_ICONS = Object.fromEntries(
+  (Object.keys(BRANCH_ROLES) as BranchRole[]).map((role) => [
+    role,
+    { url: houseIconUrl(BRANCH_ROLES[role].color), width: 96, height: 96, anchorY: 48 },
+  ]),
+) as Record<BranchRole, { url: string; width: number; height: number; anchorY: number }>
+
 function scaleColor(value: number): Rgba {
   const index = Math.min(COLOR_SCALE.length - 1, Math.floor(value * COLOR_SCALE.length))
   return [...COLOR_SCALE[index], HEX_ALPHA]
+}
+
+/** The zone with this H3 cell among the ranked and the non-profitable ones (both can be selected). */
+export function findZone(zones: Zone[], unprofitable: UnprofitableZone[] | undefined, h3: string | null) {
+  if (!h3) return undefined
+  return zones.find((z) => z.h3 === h3) ?? unprofitable?.find((z) => z.h3 === h3)
 }
 
 /** A point the map should fly to (new object = new flight). */
@@ -125,17 +138,13 @@ export function buildLayers({
         getLineWidth: [highlighted, selected],
       },
     }),
-    new ScatterplotLayer<Branch>({
+    new IconLayer<Branch>({
       id: 'branches',
       data: branches,
       getPosition: (b) => [b.lng, b.lat],
-      getRadius: (b) => (b.is_pilot ? 8 : 6),
-      radiusUnits: 'pixels',
-      getFillColor: (b) => BRANCH_ROLES[branchRole(b)].color,
-      getLineColor: [255, 255, 255, 255],
-      lineWidthUnits: 'pixels',
-      getLineWidth: 2,
-      stroked: true,
+      getIcon: (b) => HOUSE_ICONS[branchRole(b)],
+      getSize: (b) => (b.is_pilot ? 34 : 26),
+      sizeUnits: 'pixels',
       pickable: true,
     }),
     new TextLayer<Branch>({
@@ -152,7 +161,7 @@ export function buildLayers({
       getColor: dark ? [236, 231, 223, 255] : [28, 27, 26, 255],
       getTextAnchor: 'start',
       getAlignmentBaseline: 'center',
-      getPixelOffset: [12, 0],
+      getPixelOffset: [18, 0],
       fontFamily: 'Archivo, system-ui, sans-serif',
       fontWeight: 600,
       characterSet: 'auto', // accents: "Víctor Larco"

@@ -101,7 +101,7 @@ export type FocusAction = { action: 'focus'; lat: number; lng: number; zoom: num
 export type SelectZoneAction = { action: 'select_zone'; h3: string }
 /** Map layer, mirrors `MapLayer` in schemas.py (`MapMetric` in components/map/metrics.ts). */
 export type MapLayer = 'priority' | 'gap' | 'margin' | 'certainty'
-/** Sidebar changes requested by the assistant; null keeps the current setting. */
+/** Filter bar changes requested by the assistant; null keeps the current setting. */
 export type SetViewAction = {
   action: 'set_view'
   inclusion_weight: number | null

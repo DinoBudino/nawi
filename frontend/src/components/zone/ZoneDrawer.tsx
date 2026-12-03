@@ -15,13 +15,6 @@ type Props = {
   onOpenCatalog: () => void
 }
 
-const SOURCES = [
-  'Población: INEI Censo 2025 (distrito) repartida con Meta (30 m)',
-  'Crédito: SBS, créditos por oficina; margen: EEFF de Caja Trujillo',
-  'Negocios: SUNAT padrón RUC, Google Open Buildings y OpenStreetMap',
-  'Competencia: bancos y cajeros de OpenStreetMap (puede estar incompleto)',
-]
-
 const n = (value: number | null) => (value === null ? 's/d' : formatNumber(value))
 
 /** Share of the other zones in the ranking below this value (0–100). */
@@ -36,7 +29,7 @@ function compared(pct: number | null): string {
   return pct >= 100 ? 'la mayor del ranking' : `más que el ${pct} % de las zonas`
 }
 
-/** Mid-sentence label: lower-case first letter only ("negocios formales (SUNAT)"). */
+/** Mid-sentence label: lower-case first letter only ("negocios formales"). */
 const inSentence = (label: string) => label.charAt(0).toLowerCase() + label.slice(1)
 
 function thousands(soles: number): string {
@@ -205,17 +198,12 @@ export function ZoneDrawer(props: Props) {
         )}
 
         <details className="sources">
-          <summary>Fuentes y supuestos</summary>
+          <summary>Supuestos</summary>
           <p className="small">
             «Qué ofrecer» y «Cómo captarla» salen del catálogo de la Caja: cada producto o acción tiene
             criterios sobre las cifras de la zona (negocios, inclusión, competencia, distancia…). No son
             resultado del modelo.
           </p>
-          <ul>
-            {SOURCES.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ul>
           {synthetic && <span className="warn">Cartera de la Caja: sintética y calibrada en el prototipo.</span>}
         </details>
       </div>

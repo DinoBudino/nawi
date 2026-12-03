@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { MapboxOverlay } from '@deck.gl/mapbox'
 import { Map, NavigationControl, useControl, useMap } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { buildLayers, type LayerOptions } from './layers'
+import { buildLayers, findZone, type LayerOptions } from './layers'
 import { CENTER, FOCUS_ZOOM, OPEN_MAP_STYLE, OPEN_MAP_STYLE_DARK, ZOOM } from './config'
 import { zoneTooltip } from './tooltip'
 
@@ -22,9 +22,9 @@ function DeckOverlay(props: LayerOptions) {
 }
 
 /** Flies to the selected zone, or to a point the assistant asked for. */
-function FocusCamera({ zones, selected, focus }: Pick<LayerOptions, 'zones' | 'selected' | 'focus'>) {
+function FocusCamera({ zones, unprofitable, selected, focus }: Pick<LayerOptions, 'zones' | 'unprofitable' | 'selected' | 'focus'>) {
   const { current: map } = useMap()
-  const target = zones.find((z) => z.h3 === selected)
+  const target = findZone(zones, unprofitable, selected)
   useEffect(() => {
     if (!map || !target) return
     // Offset left so the zone is not hidden behind the card on the right.
@@ -47,7 +47,7 @@ export function OpenBaseMap(props: LayerOptions) {
     >
       <NavigationControl position="bottom-right" showCompass={false} />
       <DeckOverlay {...props} />
-      <FocusCamera zones={props.zones} selected={props.selected} focus={props.focus} />
+      <FocusCamera zones={props.zones} unprofitable={props.unprofitable} selected={props.selected} focus={props.focus} />
     </Map>
   )
 }

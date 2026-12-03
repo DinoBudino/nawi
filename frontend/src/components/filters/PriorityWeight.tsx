@@ -4,7 +4,7 @@ type Props = { value: number; onChange: (weight: number) => void }
 export function PriorityWeight({ value, onChange }: Props) {
   const percent = Math.round(value * 100)
   return (
-    <section className="group">
+    <section className="pop-section">
       <div className="between">
         <span className="sec">Priorizar por</span>
         <span className="mono accent">{percent} % inclusión</span>
@@ -24,7 +24,10 @@ export function PriorityWeight({ value, onChange }: Props) {
         <span>Crecimiento</span>
         <span>Inclusión</span>
       </div>
-      <span className="small note">Ordena la lista y colorea el mapa en la capa Prioridad.</span>
+      <span className="small note">
+        Crecimiento favorece las zonas con más margen esperado; inclusión, las de poco crédito, lejos de puntos
+        financieros y con menor ingreso. Ordena el ranking y colorea el mapa en la capa Prioridad.
+      </span>
     </section>
   )
 }

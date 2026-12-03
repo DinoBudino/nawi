@@ -4,6 +4,8 @@ import type { Zone, ZonesSummary } from './api'
 export const DISTANCES = [10, 15, 20, 30, null] as const
 export type Distance = (typeof DISTANCES)[number]
 export const DEFAULT_DISTANCE: Distance = 15
+/** The assistant's "near my branch" means this distance. */
+export const NEAR_BRANCH_MINUTES = 15
 
 export const MIN_GAP = 500 // "brecha alta": customers not served yet
 export const RELIABLE_CERTAINTY = 0.65 // p10-p90 range under ~35 % of the estimate

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { GoogleMapsOverlay } from '@deck.gl/google-maps'
-import { APIProvider, ColorScheme, Map, useMap } from '@vis.gl/react-google-maps'
-import { buildLayers, type LayerOptions } from './layers'
+import { APIProvider, ColorScheme, ControlPosition, Map, useMap } from '@vis.gl/react-google-maps'
+import { buildLayers, findZone, type LayerOptions } from './layers'
 import { CENTER, FOCUS_ZOOM, ZOOM } from './config'
 import { zoneTooltip } from './tooltip'
 
@@ -27,7 +27,7 @@ function DeckOverlay({ carried, ...props }: LayerOptions & { carried: boolean })
     })
   }, [overlay, zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark])
 
-  const target = zones.find((z) => z.h3 === selected)
+  const target = findZone(zones, unprofitable, selected)
   const lastTarget = useRef(carried ? target : undefined)
   useEffect(() => {
     if (!map || !target || target === lastTarget.current) return
@@ -104,6 +104,8 @@ function ThemedMap({ layers, mapId, dark, incoming, camera, onCamera, onLoaded, 
         }}
         gestureHandling="greedy"
         disableDefaultUI
+        zoomControl // the rest of the default controls stay off; this one is back
+        zoomControlOptions={{ position: ControlPosition.RIGHT_BOTTOM }}
       >
         <DeckOverlay {...layers} dark={dark} carried={incoming} />
       </Map>

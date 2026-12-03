@@ -72,7 +72,7 @@ export function fichasHtml(zones: ZoneDetail[], options: FichasOptions): string 
     <div class="bar"><b>${escape(options.title)}</b><span>${zones.length} ficha(s)</span>
       <button onclick="window.print()">Guardar como PDF</button></div>
     ${sheets}
-    <p class="foot">Ñawi · estimaciones del modelo con datos públicos (INEI, SBS, SUNAT, OSM). ${escape(options.note ?? '')}</p>
+    <p class="foot">Ñawi · estimaciones del modelo. ${escape(options.note ?? '')}</p>
     </body></html>`
 }
 

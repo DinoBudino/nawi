@@ -1,7 +1,7 @@
 /* Tokens and measurements follow the concept prototype (cajaton/prototipo-v3/nawi.css). */
 :root {
   --bg: #ebe6de;
-  --panel: #f4f0e9; /* sidebar and assistant: distinct from the map */
+  --panel: #f4f0e9; /* filter bar and assistant: distinct from the map */
   --surface: #fff; /* cards, popovers, inputs */
   --alt: #f0e9de;
   --header: #1c1b1a;
@@ -80,7 +80,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 button:disabled { cursor: not-allowed; opacity: 0.55; }
 ol { margin: 0; padding: 0; list-style: none; }
 
-.app { display: grid; grid-template: 56px minmax(0, 1fr) / 360px minmax(0, 1fr) 400px; height: 100vh; }
+.app { display: grid; grid-template: 56px minmax(0, 1fr) / minmax(0, 1fr) 400px; height: 100vh; }
+.workspace { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.workspace > .map { flex: 1; min-height: 0; }
 
 /* ── shared ─────────────────────────────────────────────────────────────── */
 .mono { font-family: var(--mono); }
@@ -118,9 +120,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); ou
 .user small { display: block; color: var(--header-muted); font-size: 11px; font-weight: 400; }
 .avatar { width: 32px; height: 32px; border-radius: 16px; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; flex: none; }
 
-/* ── sidebar ────────────────────────────────────────────────────────────── */
-.sidebar { background: var(--panel); border-right: 1px solid var(--panel-line); padding: 22px 24px 20px; display: flex; flex-direction: column; gap: 20px; min-height: 0; overflow-y: auto; }
-.sidebar > * { flex-shrink: 0; }
+/* ── controls shared by the filter bar and panels ───────────────────────── */
 .group { display: flex; flex-direction: column; gap: 10px; }
 
 .seg { display: flex; background: var(--alt); border-radius: 9px; padding: 4px; gap: 2px; }
@@ -144,9 +144,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); ou
 .chip.solid { background: var(--brand); color: #fff; }
 .chip.sm { padding: 4px 10px; font-size: 12px; }
 
-/* The sidebar shows a short preview of the ranking and scrolls on short windows; the full
-   ranking opens in a modal table. */
-.sidebar > .zones { flex: none; }
+/* The ranking shows a short preview; the full ranking opens in a modal table. */
 .list-head { padding: 0 10px; }
 .list { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; }
 .item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; text-align: left; }
@@ -173,7 +171,8 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); ou
 .legend-branches { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
 .legend-branches li { display: flex; align-items: center; gap: 8px; }
 .legend-branches i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); flex: none; }
-.map-summary { position: absolute; right: 16px; top: 16px; z-index: 2; padding: 8px 14px; display: flex; gap: 14px; align-items: center; font-size: 13px; white-space: nowrap; }
+.map-summary { padding: 8px 14px; display: flex; gap: 14px; align-items: center; font-size: 13px; flex-shrink: 1; min-width: 0; flex-wrap: wrap; row-gap: 2px; }
+.map-summary > span:not(.dot) { white-space: nowrap; }
 .map-summary .dot { width: 4px; height: 4px; border-radius: 2px; background: var(--line); }
 .map-tip { background: var(--header) !important; color: #fff; border-radius: 8px; padding: 8px 10px !important; font: 12px 'Archivo', sans-serif; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); }
 .map-tip b { display: block; font-size: 13px; }
@@ -257,7 +256,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); ou
 .toast { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); z-index: 5; background: var(--header); color: #fff; border-radius: 999px; padding: 9px 16px; font-size: 13px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); }
 .steps { list-style: decimal; padding-left: 20px; font-size: 14px; line-height: 1.7; }
 
-/* ── sidebar: filters, ranking preview, zones table ─────────────────────── */
+/* ── filters, ranking preview, zones table ──────────────────────────────── */
 .text-btn { font-size: 12px; font-weight: 500; color: var(--brand); padding: 2px 4px; border-radius: 4px; }
 .text-btn:hover { background: var(--brand-soft); }
 .note { font-size: 11.5px; line-height: 1.4; }
@@ -323,14 +322,6 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); ou
 :root[data-theme='dark'] .maplibregl-ctrl-attrib a { color: var(--muted); }
 :root[data-theme='dark'] .legend-branches i { box-shadow: 0 0 0 1.5px var(--muted); }
 
-/* ── sidebar v2: grouped cards, sticky actions ──────────────────────────── */
-.sidebar { padding: 0; gap: 0; overflow: hidden; }
-.sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-.panel-card { background: var(--surface); border: 1px solid var(--panel-line); border-radius: 12px; padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 14px; flex-shrink: 0; }
-.panel-card .hr { margin: 0 -14px; }
-.panel-card .group { gap: 9px; }
-.panel-card .seg { background: var(--alt); }
-.sidebar-foot { flex: none; padding: 12px 14px; border-top: 1px solid var(--panel-line); background: var(--panel); }
 
 /* Ranking rows: name and place on the left; gap and margin on the right; gap bar underneath. */
 .zones .list { gap: 4px; }
@@ -412,7 +403,6 @@ details.sources > p { margin-top: 0; }
    30 %  cream (--alt): supporting fills only (segmented track, chips, summary, tags)
    10 %  brand red: primary actions, selection and the gap
    White cards lift off the base with a soft shadow, not with more colour. */
-.panel-card { border-color: transparent; box-shadow: var(--elev-1); }
 .btn.ghost { background: var(--surface); border-color: var(--btn-line); box-shadow: var(--elev-1); }
 .btn.ghost:not(:disabled):hover { background: var(--btn-hover); border-color: var(--btn-line-hover); box-shadow: var(--elev-2); }
 .chip.outline { background: var(--alt); border-color: transparent; }
@@ -569,3 +559,111 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .stepper button:not(:disabled):hover { border-color: var(--brand); color: var(--brand); }
 .plan-assumptions .note { margin: 0; }
 .legend-zones i { border-radius: 3px; box-shadow: none; }
+
+/* ── filter bar over the map: search first, then the filters ────────────── */
+.icon { flex: none; display: block; }
+.filterbar { position: relative; z-index: 10; background: var(--panel); border-bottom: 1px solid var(--panel-line); padding: 10px 16px 11px; display: flex; flex-direction: column; gap: 9px; box-shadow: var(--elev-1); }
+.fb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.fb-export { margin-left: auto; }
+
+.search-box { position: relative; flex: 0 1 270px; min-width: 170px; }
+.field-ico { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); display: flex; pointer-events: none; }
+.search-input { width: 100%; height: 38px; font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--btn-line); border-radius: 10px; box-shadow: var(--elev-1); }
+.search-input { padding: 0 34px 0 36px; }
+.search-input::placeholder { color: var(--muted); }
+.search-input::-webkit-search-cancel-button { display: none; }
+.search-input:focus { outline: 2px solid var(--brand-soft); border-color: var(--brand); }
+.search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.search-clear:hover { background: var(--alt); color: var(--ink); }
+.search-results { position: absolute; top: calc(100% + 6px); left: 0; width: 380px; max-width: 90vw; max-height: 380px; overflow-y: auto; padding: 6px; z-index: 12; box-shadow: var(--elev-2), 0 0 0 1px var(--line); }
+.search-group { display: block; padding: 8px 10px 4px; }
+.search-empty { margin: 0; padding: 10px; }
+.search-opt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.search-opt.active { background: var(--alt); }
+.search-opt .opt-ico { width: 28px; height: 28px; border-radius: 8px; background: var(--alt); color: var(--muted); display: flex; align-items: center; justify-content: center; flex: none; }
+.search-opt.active .opt-ico { background: var(--brand-soft); color: var(--brand-ink); }
+
+.btn.tool { height: 38px; padding: 0 11px; font-size: 13px; font-weight: 500; gap: 7px; border-radius: 10px; }
+.btn.tool .icon { color: var(--muted); }
+.btn.tool:not(:disabled):hover .icon { color: var(--brand); }
+
+/* ── ranking card over the map ─────────────────────────────────────────── */
+.ranking { flex: none; width: 336px; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--elev-2); }
+.ranking-head { display: flex; align-items: center; gap: 8px; padding: 11px 14px; width: 100%; text-align: left; }
+.ranking-head:hover { background: var(--alt); }
+.ranking-head .icon { color: var(--muted); }
+.ranking-head .count { margin-left: auto; }
+.ranking-head .chev { display: flex; color: var(--muted); transition: transform 0.15s; }
+.ranking.open .ranking-head .chev { transform: rotate(180deg); }
+.ranking.open .ranking-head { border-bottom: 1px solid var(--line); }
+.ranking .zones { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 10px; min-height: 0; overflow-y: auto; }
+.table-btn { gap: 7px; }
+.legend-branches .house { flex: none; }
+:root[data-theme='dark'] .search-results { box-shadow: var(--elev-2), 0 0 0 1px var(--line); }
+
+/* ── popovers in the filter bar ─────────────────────────────────────────── */
+.popover-wrap { position: relative; flex: none; }
+.btn.tool.open { background: var(--alt); border-color: var(--btn-line-hover); }
+.count-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--brand); color: #fff; font: 600 11px var(--mono); display: inline-flex; align-items: center; justify-content: center; }
+.popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 12; max-width: 90vw; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--elev-2), 0 0 0 1px var(--line); }
+.pop-section { display: flex; flex-direction: column; gap: 9px; }
+.toggle-list, .layer-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.toggle-row { width: 100%; display: flex; align-items: flex-start; gap: 12px; padding: 8px; border-radius: 8px; text-align: left; }
+.toggle-row:hover { background: var(--alt); }
+.toggle-row .toggle { margin-top: 2px; }
+.toggle-row b, .layer-opt b { display: block; font-size: 13.5px; font-weight: 600; }
+.toggle-row > span:last-child > span, .layer-opt span { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.layer-opt { display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; }
+.layer-opt:hover { background: var(--alt); }
+.layer-opt.on { background: var(--brand-soft); border-color: var(--brand); }
+.layer-opt.on b { color: var(--brand-ink); }
+.reset-btn { align-self: flex-start; }
+.popover.flip { left: auto; right: 0; }
+.export-opt { display: flex; align-items: flex-start; gap: 12px; }
+.export-opt .icon { margin-top: 1px; color: var(--muted); }
+.export-opt:disabled { opacity: 0.5; }
+.count-badge { line-height: 1; padding-top: 1px; }
+
+/* Dropdown filters (district, agency, distance): same button as the other menus. */
+.popover-wrap.combo { flex: 1 1 116px; min-width: 100px; max-width: 200px; }
+.popover-wrap.combo > .btn { width: 100%; justify-content: flex-start; }
+.popover-wrap.combo .pop-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; white-space: nowrap; }
+.popover-wrap > .btn .icon:last-child { margin-left: auto; color: var(--muted); }
+.popover-wrap.combo > .btn .icon:first-child { color: var(--muted); }
+.combo-panel { display: flex; flex-direction: column; gap: 8px; margin: -4px -6px -6px; }
+.combo-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 36px; border: 1px solid var(--btn-line); border-radius: 8px; background: var(--surface); color: var(--muted); }
+.combo-search:focus-within { outline: 2px solid var(--brand-soft); border-color: var(--brand); }
+.combo-search input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--ink); outline: none; }
+.combo-search input::-webkit-search-cancel-button { display: none; }
+.combo-list { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; }
+.combo-opt { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; font-size: 14px; }
+.combo-opt.active { background: var(--alt); }
+.combo-opt.on { background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; }
+.combo-opt.on .small { color: inherit; opacity: 0.8; }
+.combo-empty { margin: 0; padding: 10px; }
+
+/* Top row over the map: ranking and search on the left, summary on the right. The row leaves the
+   legend's room at the bottom and lets clicks through to the map between its cards. */
+.map-top { position: absolute; left: 16px; right: 16px; top: 16px; bottom: 236px; z-index: 2; display: flex; align-items: flex-start; gap: 12px; pointer-events: none; }
+.map-top > * { pointer-events: auto; }
+.map-top > .map-top-gap { flex: 1; pointer-events: none; }
+
+/* Search above the ranking, in one column. */
+.map-col { display: flex; flex-direction: column; gap: 10px; width: 336px; max-height: 100%; min-height: 0; flex: none; pointer-events: none; }
+.map-col > * { pointer-events: auto; }
+.map-col .search-box { flex: none; width: 100%; min-width: 0; }
+.map-col .ranking { flex: 0 1 auto; min-height: 0; width: 100%; max-height: none; }
+.map-col .search-results { width: 100%; }
+
+/* Assistant: can be hidden; the map then takes the whole width. */
+.app.chat-closed { grid-template-columns: minmax(0, 1fr); }
+.assistant-panel.closed { display: none; }
+.theme-btn.active { background: var(--brand); color: #fff; }
+.assistant-panel header .icon-btn { margin-left: 4px; }
+
+/* Tab on the right edge to bring the assistant back; the map's right-side cards make room for it. */
+.chat-handle { position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 7px; background: var(--brand); color: #fff; border-radius: 10px 0 0 10px; box-shadow: var(--elev-2); font-size: 12.5px; font-weight: 600; }
+.chat-handle span { writing-mode: vertical-rl; letter-spacing: 0.04em; }
+.chat-handle:hover { background: var(--brand-hover); padding-right: 11px; }
+.app.chat-closed .map-top { right: 52px; }
+.app.chat-closed .pop { right: 52px; }

@@ -4,18 +4,30 @@ import { CatalogModal } from './components/catalog/CatalogModal'
 import { AssistantPanel, type AssistantRequest } from './components/assistant/AssistantPanel'
 import { compareTarget } from './components/assistant/questions'
 import { MapView } from './components/map/MapView'
+import { FilterBar } from './components/filters/FilterBar'
+import { Legends } from './components/map/Legends'
 import type { MapFocus } from './components/map/layers'
 import type { MapMetric } from './components/map/metrics'
-import { NEAR_BRANCH_MINUTES } from './components/sidebar/FilterChips'
-import { Legends } from './components/sidebar/Legends'
-import { Sidebar } from './components/sidebar/Sidebar'
+import { SearchBox } from './components/map/SearchBox'
+import type { SearchResult } from './components/map/search'
+import { ChatIcon } from './components/icons'
+import { RankingPanel } from './components/ranking/RankingPanel'
 import { TopBar } from './components/TopBar'
 import { ZoneCard } from './components/zone/ZoneCard'
 import { ZoneDrawer } from './components/zone/ZoneDrawer'
 import { useZoneDetail } from './hooks/useZoneDetail'
 import { useZones } from './hooks/useZones'
-import { openFichas } from './fichas'
-import { DEFAULT_DISTANCE, NO_FILTERS, applyFilters, filteredSummary, type Distance, type ZoneFilterState } from './filters'
+import { MAX_FICHAS, openFichas } from './fichas'
+import {
+  DEFAULT_DISTANCE,
+  NEAR_BRANCH_MINUTES,
+  NO_FILTERS,
+  applyFilters,
+  filteredSummary,
+  type Distance,
+  type ZoneFilterState,
+} from './filters'
+import { downloadText, zonesToCsv } from './format'
 import { CURRENT_USER } from './session'
 import { useTheme } from './theme'
 
@@ -31,14 +43,22 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null)
   const [highlighted, setHighlighted] = useState<Set<string>>(new Set())
   const [branches, setBranches] = useState<Branch[]>([])
+  const [branch, setBranch] = useState<string | null>(CURRENT_USER.branch) // minutes are measured from it
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [focus, setFocus] = useState<MapFocus | null>(null)
   const [assistantBusy, setAssistantBusy] = useState(false)
+  const [chatOpen, setChatOpen] = useState(() => localStorage.getItem('nawi-chat-open') !== 'false')
+  const toggleChat = useCallback(() => {
+    setChatOpen((open) => {
+      localStorage.setItem('nawi-chat-open', String(!open))
+      return !open
+    })
+  }, [])
   const [assistantRequest, setAssistantRequest] = useState<AssistantRequest | null>(null)
 
   const maxMinutes = distance
   const { data, error } = useZones({
-    branch: CURRENT_USER.branch,
+    branch,
     inclusion_weight: inclusionWeight,
     max_minutes: maxMinutes,
     only_profitable: true,
@@ -78,15 +98,20 @@ export default function App() {
     const ranks = new Map(zones.map((z, i) => [z.h3, i + 1]))
     void openFichas(
       zones.map((z) => z.h3),
-      (h3) => api.zone(h3, inclusionWeight, CURRENT_USER.branch).then((r) => r.zone),
-      { title: `Fichas de zonas · ${CURRENT_USER.branch}`, ranks },
+      (h3) => api.zone(h3, inclusionWeight, branch).then((r) => r.zone),
+      { title: `Fichas de zonas · ${branch ?? 'todas las agencias'}`, ranks },
     )
-  }, [zones, inclusionWeight])
-  const { zone: detail } = useZoneDetail(selected, inclusionWeight, CURRENT_USER.branch, catalogVersion)
+  }, [zones, inclusionWeight, branch])
+  const exportCsv = useCallback(
+    () => downloadText('nawi-zonas-priorizadas.csv', zonesToCsv(zones, synthetic)),
+    [zones, synthetic],
+  )
+  const { zone: detail } = useZoneDetail(selected, inclusionWeight, branch, catalogVersion)
   const compareWith = detail ? compareTarget(detail, zones) : null
   const compare = useCallback(() => {
-    if (detail && compareWith)
-      setAssistantRequest({ id: Date.now(), text: `Compara ${detail.name} con ${compareWith.name}` })
+    if (!detail || !compareWith) return
+    setAssistantRequest({ id: Date.now(), text: `Compara ${detail.name} con ${compareWith.name}` })
+    setChatOpen(true) // the answer shows in the chat
   }, [detail, compareWith])
 
   // Branches load once the API answers (it may still be starting when the page opens).
@@ -105,6 +130,29 @@ export default function App() {
     setSelected(h3)
     setDrawerOpen(false)
   }, [])
+
+  // The agency the minutes are measured from; the map goes to it.
+  const changeBranch = useCallback(
+    (name: string | null) => {
+      setBranch(name)
+      const found = branches.find((b) => b.name === name)
+      if (found) setFocus({ lat: found.lat, lng: found.lng, zoom: 13.5, label: found.name })
+    },
+    [branches],
+  )
+
+  /** Take the user where the search result points. */
+  const pickResult = useCallback(
+    (result: SearchResult) => {
+      if (result.kind === 'district') setFilters((f) => ({ ...f, district: result.district }))
+      else if (result.kind === 'zone') openZone(result.h3)
+      else {
+        const { lat, lng, name } = result.branch
+        setFocus({ lat, lng, zoom: 15, label: name })
+      }
+    },
+    [openZone],
+  )
 
   /** Apply what the assistant asked the map to do. */
   const applyActions = useCallback((actions: MapAction[]) => {
@@ -137,75 +185,105 @@ export default function App() {
   }, [drawerOpen, closeZone])
 
   return (
-    <div className="app">
+    <div className={`app ${chatOpen ? '' : 'chat-closed'}`}>
       <TopBar
         synthetic={synthetic}
         theme={theme}
         onToggleTheme={toggleTheme}
         onOpenCatalog={() => setCatalogOpen(true)}
+        chatOpen={chatOpen}
+        onToggleChat={toggleChat}
       />
       {catalogOpen && <CatalogModal onClose={() => setCatalogOpen(false)} onChanged={catalogChanged} />}
-      <Sidebar
-        metric={metric}
-        onMetricChange={setMetric}
-        inclusionWeight={inclusionWeight}
-        onInclusionWeightChange={changeWeight}
-        distance={distance}
-        onDistanceChange={setDistance}
-        filters={filters}
-        onFiltersChange={setFilters}
-        districts={districts}
-        zones={zones}
-        summary={summary}
-        onDownloadFichas={downloadFichas}
-        synthetic={synthetic}
-        selected={selected}
-        onSelect={select}
-        error={error}
-      />
-      <MapView
-        zones={zones}
-        unprofitable={unprofitable}
-        branches={branches}
-        metric={metric}
-        highlighted={highlighted}
-        selected={selected}
-        onSelect={select}
-        summary={summary}
-        dark={theme === 'dark'}
-        focus={focus}
-      >
-        <Legends metric={metric} branches={branches} unprofitable={unprofitable} />
-        {assistantBusy && <div className="toast">◌ El asistente está consultando el mapa…</div>}
-        {detail && !drawerOpen && (
-          <ZoneCard
-            zone={detail}
-            compareWith={compareWith?.name ?? null}
-            onCompare={compare}
-            onClose={closeZone}
-            onOpenDetail={() => setDrawerOpen(true)}
-          />
+      <div className="workspace">
+        <FilterBar
+          zones={zones}
+          branches={branches}
+          districts={districts}
+          filters={filters}
+          onFiltersChange={setFilters}
+          branch={branch}
+          onBranchChange={changeBranch}
+          distance={distance}
+          onDistanceChange={setDistance}
+          metric={metric}
+          onMetricChange={setMetric}
+          inclusionWeight={inclusionWeight}
+          onInclusionWeightChange={changeWeight}
+          onExportCsv={exportCsv}
+          onDownloadFichas={downloadFichas}
+          fichas={Math.min(MAX_FICHAS, zones.length)}
+          hiddenUnprofitable={filters.district ? undefined : summary?.hidden_unprofitable}
+        />
+        <MapView
+          zones={zones}
+          unprofitable={unprofitable}
+          branches={branches}
+          metric={metric}
+          highlighted={highlighted}
+          selected={selected}
+          onSelect={select}
+          summary={summary}
+          dark={theme === 'dark'}
+          focus={focus}
+          toolbar={
+            <div className="map-col">
+              <SearchBox
+                zones={zones}
+                unprofitable={unprofitable}
+                branches={branches}
+                districts={districts}
+                onPick={pickResult}
+              />
+              <RankingPanel
+                zones={zones}
+                summary={summary}
+                selected={selected}
+                error={error}
+                onSelect={select}
+                onExportCsv={exportCsv}
+              />
+            </div>
+          }
+        >
+          <Legends metric={metric} branches={branches} unprofitable={unprofitable} />
+          {assistantBusy && <div className="toast">◌ El asistente está consultando el mapa…</div>}
+          {detail && !drawerOpen && (
+            <ZoneCard
+              zone={detail}
+              compareWith={compareWith?.name ?? null}
+              onCompare={compare}
+              onClose={closeZone}
+              onOpenDetail={() => setDrawerOpen(true)}
+            />
+          )}
+          {detail && drawerOpen && (
+            <ZoneDrawer
+              zone={detail}
+              rank={zones.findIndex((z) => z.h3 === detail.h3) + 1 || null}
+              peers={zones}
+              synthetic={synthetic}
+              compareWith={compareWith?.name ?? null}
+              compareRank={compareWith ? zones.indexOf(compareWith) + 1 : 1}
+              onCompare={compare}
+              onDownload={() =>
+                void openFichas([detail.h3], async () => detail, { title: `Ficha · ${detail.name}` })
+              }
+              onBack={() => setDrawerOpen(false)}
+              onOpenCatalog={() => setCatalogOpen(true)}
+            />
+          )}
+        </MapView>
+        {!chatOpen && (
+          <button className="chat-handle" onClick={toggleChat} title="Mostrar el asistente" aria-label="Mostrar el asistente">
+            <ChatIcon size={18} />
+            <span>Asistente</span>
+          </button>
         )}
-        {detail && drawerOpen && (
-          <ZoneDrawer
-            zone={detail}
-            rank={zones.findIndex((z) => z.h3 === detail.h3) + 1 || null}
-            peers={zones}
-            synthetic={synthetic}
-            compareWith={compareWith?.name ?? null}
-            compareRank={compareWith ? zones.indexOf(compareWith) + 1 : 1}
-            onCompare={compare}
-            onDownload={() =>
-              void openFichas([detail.h3], async () => detail, { title: `Ficha · ${detail.name}` })
-            }
-            onBack={() => setDrawerOpen(false)}
-            onOpenCatalog={() => setCatalogOpen(true)}
-          />
-        )}
-      </MapView>
+      </div>
       <AssistantPanel
         context={{
-          branch: CURRENT_USER.branch,
+          branch,
           inclusion_weight: inclusionWeight,
           max_minutes: maxMinutes,
           layer: metric,
@@ -217,6 +295,8 @@ export default function App() {
         onActions={applyActions}
         onSelectZone={openZone}
         onBusyChange={setAssistantBusy}
+        open={chatOpen}
+        onClose={toggleChat}
       />
     </div>
   )

@@ -36,7 +36,7 @@ nawi/
 ├── frontend/                React + Vite + TypeScript
 │   └── src/
 │       ├── api/             Cliente y tipos (espejo de schemas.py), etiquetas en español
-│       ├── components/      TopBar, sidebar/, map/, zone/ (ficha), assistant/
+│       ├── components/      TopBar, filters/ (buscador y filtros), ranking/, map/, zone/ (ficha), assistant/
 │       ├── hooks/           useZones: consulta /api/zones según los filtros
 │       └── session.ts       Usuario actual (fijo en el concepto; luego autenticación)
 ├── infra/                   docker-compose: PostgreSQL 16 + PostGIS 3.4

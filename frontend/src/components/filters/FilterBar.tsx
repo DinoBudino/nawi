@@ -1,0 +1,216 @@
+import type { Branch, Zone } from '../../api'
+import {
+  DEFAULT_DISTANCE,
+  DISTANCES,
+  MIN_GAP,
+  NO_FILTERS,
+  activeFilters,
+  type Distance,
+  type ZoneFilterState,
+} from '../../filters'
+import type { MapMetric } from '../map/metrics'
+import { METRICS } from '../map/metrics'
+import { ClockIcon, DownloadIcon, FileCsvIcon, FilePdfIcon, FilterIcon, HomeIcon, LayersIcon, PinIcon, ResetIcon } from '../icons'
+import { Combobox } from './Combobox'
+import { LayerSelector } from './LayerSelector'
+import { Popover } from './Popover'
+import { PriorityWeight } from './PriorityWeight'
+
+type Props = {
+  // data
+  zones: Zone[]
+  branches: Branch[]
+  districts: string[]
+  // filters
+  filters: ZoneFilterState
+  onFiltersChange: (filters: ZoneFilterState) => void
+  branch: string | null
+  onBranchChange: (branch: string | null) => void
+  distance: Distance
+  onDistanceChange: (distance: Distance) => void
+  // view
+  metric: MapMetric
+  onMetricChange: (metric: MapMetric) => void
+  inclusionWeight: number
+  onInclusionWeightChange: (weight: number) => void
+  // exports
+  onExportCsv: () => void
+  onDownloadFichas: () => void
+  fichas: number
+  /** Non-profitable zones left off the map (small gap or far away); unknown with a district filter. */
+  hiddenUnprofitable?: number
+}
+
+const TOGGLES: { key: 'noCompetition' | 'highGap' | 'reliable'; label: string; help: string }[] = [
+  {
+    key: 'noCompetition',
+    label: 'Sin competencia cerca',
+    help: 'Zonas sin bancos ni cajeros de otras entidades a 1 km a la redonda.',
+  },
+  {
+    key: 'highGap',
+    label: `Mucha brecha (≥ ${MIN_GAP})`,
+    help: `Zonas con al menos ${MIN_GAP} clientes potenciales que hoy nadie atiende (la «brecha»).`,
+  },
+  {
+    key: 'reliable',
+    label: 'Estimación confiable',
+    help: 'Zonas donde el rango de la estimación (p10–p90) es estrecho, así que las cifras son más firmes. No implica más prioridad.',
+  },
+]
+
+const ALL_BRANCHES = '' // the API then measures minutes from the nearest branch
+
+/** Everything that narrows or changes the map, in one bar above it: search first. */
+export function FilterBar(props: Props) {
+  const { filters, onFiltersChange, branch, branches, distance } = props
+  // What differs from the starting view (the agency's default distance does not count).
+  const count = activeFilters(filters) + Number(distance !== DEFAULT_DISTANCE)
+  const reset = () => {
+    onFiltersChange(NO_FILTERS)
+    props.onDistanceChange(DEFAULT_DISTANCE)
+  }
+  const branchNames = branches.map((b) => b.name)
+  if (branch && !branchNames.includes(branch)) branchNames.unshift(branch) // before the list loads
+
+  const layer = METRICS.find((m) => m.id === props.metric)
+
+  return (
+    <section className="filterbar" aria-label="Filtros del mapa">
+      <div className="fb-row">
+        <Combobox
+          icon={<PinIcon size={16} />}
+          label="Distrito"
+          searchable
+          value={filters.district ?? ''}
+          onChange={(v) => onFiltersChange({ ...filters, district: v || null })}
+          options={[
+            { value: '', label: 'Todos los distritos' },
+            ...props.districts.map((d) => ({ value: d, label: d })),
+          ]}
+        />
+        <Combobox
+          icon={<HomeIcon size={16} />}
+          label="Agencia"
+          searchable
+          value={branch ?? ALL_BRANCHES}
+          onChange={(v) => props.onBranchChange(v || null)}
+          options={[
+            { value: ALL_BRANCHES, label: 'Todas las agencias', hint: 'la más cercana' },
+            ...branchNames.map((name) => ({
+              value: name,
+              label: name,
+              hint: branches.find((b) => b.name === name)?.is_pilot ? 'tienda piloto' : undefined,
+            })),
+          ]}
+        />
+        <Combobox
+          icon={<ClockIcon size={16} />}
+          label="Distancia a la agencia"
+          value={String(distance)}
+          onChange={(v) => props.onDistanceChange(v === 'null' ? null : (Number(v) as Distance))}
+          options={DISTANCES.map((d) => ({
+            value: String(d),
+            label: d === null ? 'Cualquier distancia' : `Hasta ${d} min`,
+          }))}
+          width={230}
+        />
+        <Popover
+          icon={<FilterIcon size={16} />}
+          label="Filtros"
+          badge={count}
+          width={360}
+          title="Mostrar solo las zonas que cumplan…"
+        >
+          <section className="pop-section">
+            <span className="sec">Mostrar solo zonas con…</span>
+            <ul className="toggle-list">
+              {TOGGLES.map((t) => (
+                <li key={t.key}>
+                  <button
+                    className="toggle-row"
+                    role="switch"
+                    aria-checked={filters[t.key]}
+                    onClick={() => onFiltersChange({ ...filters, [t.key]: !filters[t.key] })}
+                  >
+                    <span className={`toggle ${filters[t.key] ? 'on' : ''}`}>
+                      <i />
+                    </span>
+                    <span>
+                      <b>{t.label}</b>
+                      <span>{t.help}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <span className="small note">
+            Se colorean las zonas con margen esperado positivo. En gris, mercados saturados; con borde punteado, mucha
+            brecha pero margen negativo (candidatas para inclusión). Ninguna entra al ranking.
+            {props.hiddenUnprofitable
+              ? ` ${props.hiddenUnprofitable} zonas no rentables pequeñas o lejanas no se muestran.`
+              : ''}
+          </span>
+          {count > 0 && (
+            <button className="btn ghost tool reset-btn" onClick={reset}>
+              <ResetIcon size={14} /> Restablecer filtros · {count}
+            </button>
+          )}
+        </Popover>
+        <Popover
+          icon={<LayersIcon size={16} />}
+          label="Capa"
+          width={340}
+          title={`Qué colorea el mapa y cómo se prioriza (ahora: ${layer?.label ?? ''})`}
+        >
+          <LayerSelector value={props.metric} onChange={props.onMetricChange} />
+          <PriorityWeight value={props.inclusionWeight} onChange={props.onInclusionWeightChange} />
+        </Popover>
+
+        <div className="fb-export">
+          <Popover icon={<DownloadIcon size={16} />} label="Exportar" width={320} title="Descargar el ranking">
+            {(close) => (
+              <section className="pop-section">
+                <span className="sec">Descargar</span>
+                <div className="layer-list">
+                  <button
+                    className="layer-opt export-opt"
+                    disabled={props.zones.length === 0}
+                    onClick={() => {
+                      props.onExportCsv()
+                      close()
+                    }}
+                  >
+                    <FileCsvIcon size={22} />
+                    <span>
+                      <b>Tabla en CSV</b>
+                      <span>Las {props.zones.length} zonas del ranking con sus cifras, para abrir en Excel.</span>
+                    </span>
+                  </button>
+                  <button
+                    className="layer-opt export-opt"
+                    disabled={props.fichas === 0}
+                    onClick={() => {
+                      props.onDownloadFichas()
+                      close()
+                    }}
+                  >
+                    <FilePdfIcon size={22} />
+                    <span>
+                      <b>Fichas en PDF</b>
+                      <span>
+                        Una ficha por zona, de las {props.fichas} primeras del ranking; se abre lista para guardar
+                        como PDF.
+                      </span>
+                    </span>
+                  </button>
+                </div>
+              </section>
+            )}
+          </Popover>
+        </div>
+      </div>
+    </section>
+  )
+}

@@ -2,24 +2,25 @@ import { METRICS, type MapMetric } from '../map/metrics'
 
 type Props = { value: MapMetric; onChange: (metric: MapMetric) => void }
 
+/** What the hexagons are coloured by; each option says what it means. */
 export function LayerSelector({ value, onChange }: Props) {
   return (
-    <section className="group">
-      <span className="sec">Capa del mapa</span>
-      <div className="seg" role="radiogroup" aria-label="Capa del mapa">
+    <section className="pop-section">
+      <span className="sec">Qué colorea el mapa</span>
+      <div className="layer-list" role="radiogroup" aria-label="Capa del mapa">
         {METRICS.map((m) => (
           <button
             key={m.id}
             role="radio"
             aria-checked={value === m.id}
-            className={value === m.id ? 'on' : ''}
+            className={`layer-opt ${value === m.id ? 'on' : ''}`}
             onClick={() => onChange(m.id)}
           >
-            {m.label}
+            <b>{m.label}</b>
+            <span>{m.hint}</span>
           </button>
         ))}
       </div>
-      <span className="small">{METRICS.find((m) => m.id === value)?.hint}</span>
     </section>
   )
 }

@@ -1,7 +1,7 @@
 import type { Branch, UnprofitableZone } from '../../api'
-import { BRANCH_ROLES, branchRole, rgb, type BranchRole } from '../map/branches'
-import { COLOR_SCALE, INCLUSION_LINE, SATURATED_FILL } from '../map/layers'
-import { METRICS, type MapMetric } from '../map/metrics'
+import { BRANCH_ROLES, HOUSE_PATH, branchRole, rgb, type BranchRole } from './branches'
+import { COLOR_SCALE, INCLUSION_LINE, SATURATED_FILL } from './layers'
+import { METRICS, type MapMetric } from './metrics'
 
 type Props = { metric: MapMetric; branches: Branch[]; unprofitable?: UnprofitableZone[] }
 
@@ -51,7 +51,16 @@ export function Legends({ metric, branches, unprofitable = [] }: Props) {
           <ul className="legend-branches">
             {roles.map((role) => (
               <li key={role} title={BRANCH_ROLES[role].description}>
-                <i style={{ background: rgb(BRANCH_ROLES[role].color) }} />
+                <svg className="house" width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+                  <path
+                    d={HOUSE_PATH}
+                    fill={rgb(BRANCH_ROLES[role].color)}
+                    stroke="#fff"
+                    strokeWidth="1.7"
+                    strokeLinejoin="round"
+                    paintOrder="stroke"
+                  />
+                </svg>
                 {BRANCH_ROLES[role].label}
               </li>
             ))}
