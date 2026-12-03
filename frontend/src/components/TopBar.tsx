@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { initials, PILOT_BRANCH, SCOPE, useSession } from '../session'
 import type { Theme } from '../theme'
 import { BookIcon, ChatIcon, MoonIcon, SunIcon } from './icons'
+import { NawiLogo } from './NawiLogo'
 
 export type NavItem = { id: string; label: string }
 
@@ -25,7 +26,7 @@ export function TopBar(props: Props) {
   const place = user.branch ?? user.sede ?? ''
   return (
     <header className="topbar">
-      <span className="logo">ÑAWI</span>
+      <NawiLogo />
       <span className="vsep" />
       <span className="scope" title="Por ahora solo Trujillo metropolitano">
         {SCOPE}
