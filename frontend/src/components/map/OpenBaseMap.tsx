@@ -27,12 +27,12 @@ function FocusCamera({ zones, unprofitable, selected, focus }: Pick<LayerOptions
   const target = findZone(zones, unprofitable, selected)
   useEffect(() => {
     if (!map || !target) return
-    // Offset left so the zone is not hidden behind the card on the right.
-    map.flyTo({ center: [target.lng, target.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM), offset: [-120, 0], duration: 900 })
+    // The ranking (left) and the zone card (right) leave the middle of the map free.
+    map.flyTo({ center: [target.lng, target.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM), duration: 1400 })
   }, [map, target])
   useEffect(() => {
     if (!map || !focus) return
-    map.flyTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, duration: 900 })
+    map.flyTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, duration: 1400 })
   }, [map, focus])
   return null
 }
