@@ -1,0 +1,48 @@
+import type { Zone, ZonesSummary } from './api'
+
+/** Distance options to the user's branch, in minutes (null = whole city). */
+export const DISTANCES = [10, 15, 20, 30, null] as const
+export type Distance = (typeof DISTANCES)[number]
+export const DEFAULT_DISTANCE: Distance = 15
+
+export const MIN_GAP = 500 // "brecha alta": customers not served yet
+export const RELIABLE_CERTAINTY = 0.65 // p10-p90 range under ~35 % of the estimate
+
+/** Filters applied in the browser on top of the API's (distance and positive margin). */
+export type ZoneFilterState = {
+  district: string | null
+  noCompetition: boolean
+  highGap: boolean
+  reliable: boolean
+}
+
+export const NO_FILTERS: ZoneFilterState = {
+  district: null,
+  noCompetition: false,
+  highGap: false,
+  reliable: false,
+}
+
+export function activeFilters(f: ZoneFilterState): number {
+  return Number(f.district !== null) + Number(f.noCompetition) + Number(f.highGap) + Number(f.reliable)
+}
+
+export function applyFilters(zones: Zone[], f: ZoneFilterState): Zone[] {
+  return zones.filter(
+    (z) =>
+      (f.district === null || z.district === f.district) &&
+      (!f.noCompetition || (z.competitors ?? 0) === 0) &&
+      (!f.highGap || z.gap >= MIN_GAP) &&
+      (!f.reliable || z.certainty >= RELIABLE_CERTAINTY),
+  )
+}
+
+/** The API summary recomputed for the zones left after the browser filters. */
+export function filteredSummary(summary: ZonesSummary, zones: Zone[]): ZonesSummary {
+  return { ...summary, shown: zones.length, total_gap: zones.reduce((sum, z) => sum + z.gap, 0) }
+}
+
+export function certaintyLabel(certainty: number): 'Alta' | 'Media' | 'Baja' {
+  if (certainty >= RELIABLE_CERTAINTY) return 'Alta'
+  return certainty >= 0.45 ? 'Media' : 'Baja'
+}
