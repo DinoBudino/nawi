@@ -154,7 +154,7 @@ export function ZoneDrawer(props: Props) {
             </small>
             <b>~{n(zone.businesses)}</b>
             <em>
-              estimados (SUNAT por distrito y OpenStreetMap)
+              estimados (SUNAT y OpenStreetMap)
               {placed && (
                 <>
                   {' · '}

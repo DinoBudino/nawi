@@ -98,8 +98,9 @@ export function BusinessesModal({
             </ul>
             {estimate != null && (
               <p className="small">
-                La ficha estima <b>{estimate.toLocaleString('es-PE')}</b> negocios (padrón SUNAT repartido por distrito más
-                OpenStreetMap). Aquí se listan los {data.total.toLocaleString('es-PE')} que pudimos ubicar en la zona por su
+                La ficha estima <b>{estimate.toLocaleString('es-PE')}</b> negocios: el total SUNAT del distrito
+                repartido según dónde ubicamos sus negocios (y por edificios la parte que no se pudo ubicar), más
+                OpenStreetMap. Aquí se listan los {data.total.toLocaleString('es-PE')} ubicados en la zona por su
                 dirección.
               </p>
             )}
