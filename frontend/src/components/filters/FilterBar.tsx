@@ -164,7 +164,7 @@ export function FilterBar(props: Props) {
           icon={<LayersIcon size={16} />}
           label="Capa"
           width={340}
-          title={`Qué colorea el mapa y cómo se prioriza (ahora: ${layer?.label ?? ''})`}
+          title={`Visualizar por: ${layer?.label ?? ''} · y cómo se prioriza`}
         >
           <LayerSelector value={props.metric} onChange={props.onMetricChange} />
           <PriorityWeight value={props.inclusionWeight} onChange={props.onInclusionWeightChange} />
