@@ -78,7 +78,14 @@ export type ZonesResponse = {
 
 export type ZoneDetailResponse = { source: DataSource; synthetic: boolean; zone: ZoneDetail }
 
-export type Branch = { name: string; lat: number; lng: number; is_pilot: boolean; is_control: boolean }
+export type Branch = {
+  name: string
+  lat: number
+  lng: number
+  sede: string | null
+  is_pilot: boolean
+  is_control: boolean
+}
 export type BranchesResponse = { source: DataSource; synthetic: boolean; branches: Branch[] }
 
 export type PlanItem = { h3: string; name: string; district: string; gap: number; visits: number; days: number[] }
@@ -164,4 +171,186 @@ export type CatalogResponse = {
   persistent: boolean
   read_only: boolean // public demo: can be read, not changed
   coverage: Record<number, Coverage>
+}
+
+// ── sign-in and the synthetic pilot (mirrors schemas.py) ────────────────────
+
+export type Role = 'asesor' | 'lider' | 'jefe_zonal'
+
+export type User = {
+  id: number
+  username: string
+  full_name: string
+  role: Role
+  role_label: string
+  branch: string | null
+  sede: string | null
+}
+
+export type AccountingStatus = 'vigente' | 'vencido' | 'judicial' | 'refinanciado' | 'cancelado'
+export type ActivityResult = 'contactado' | 'no_contesta' | 'interesado' | 'solicitud' | 'desembolsado' | 'rechazado'
+export type Channel = 'visita' | 'llamada' | 'whatsapp'
+
+export type PortfolioFilters = {
+  status?: AccountingStatus[]
+  dpd_min?: number | null
+  dpd_max?: number | null
+  paid_min?: number | null
+  paid_max?: number | null
+  disbursed_from?: string | null
+  disbursed_to?: string | null
+  cancelled_from?: string | null
+  cancelled_to?: string | null
+  advisor_id?: number | null
+  q?: string | null
+}
+
+export type PortfolioRow = {
+  operation: string
+  dni: string
+  full_name: string
+  phone: string
+  account_number: string
+  ledger_account: string
+  product: string
+  disbursed_amount: number
+  balance: number
+  balance_current: number
+  balance_overdue: number
+  balance_judicial: number
+  balance_refinanced: number
+  accounting_status: AccountingStatus
+  installment_amount: number
+  interest_rate: number
+  disbursed_on: string
+  term_installments: number
+  installments_paid: number
+  days_past_due: number
+  cancelled_on: string | null
+  advisor_id: number | null
+  advisor_name: string | null
+  branch: string
+  sede: string
+  h3: string | null
+  lat: number
+  lng: number
+}
+
+export type PortfolioResponse = {
+  synthetic: boolean
+  summary: { clients: number; balance: number; by_status: Record<string, number>; overdue_ratio: number }
+  clients: PortfolioRow[]
+}
+
+export type RccDebt = {
+  entity: string
+  credit_type: string
+  balance: number
+  rating: string
+  days_past_due: number
+  period: string
+}
+
+export type Activity = {
+  id: number
+  dni: string
+  person_name: string | null
+  advisor_id: number
+  advisor_name: string | null
+  at: string
+  channel: Channel
+  result: ActivityResult
+  amount: number | null
+  notes: string | null
+  is_synthetic: boolean
+}
+
+export type ActivityIn = {
+  dni: string
+  channel: Channel
+  result: ActivityResult
+  amount?: number | null
+  notes?: string | null
+}
+
+export type ClientDetailResponse = {
+  synthetic: boolean
+  client: PortfolioRow
+  zone_name: string | null
+  rcc: RccDebt[]
+  activities: Activity[]
+}
+
+export type Prospect = {
+  dni: string
+  full_name: string
+  phone: string
+  h3: string | null
+  zone_name: string | null
+  lat: number
+  lng: number
+  lenders: number
+  total_debt: number
+  worst_rating: string
+  last_result: ActivityResult | null
+}
+
+export type ProspectsResponse = {
+  synthetic: boolean
+  total: number
+  prospects: Prospect[]
+  by_zone: { h3: string; zone_name: string | null; count: number }[]
+}
+
+export type ProspectDetailResponse = {
+  synthetic: boolean
+  prospect: Prospect
+  rcc: RccDebt[]
+  activities: Activity[]
+}
+
+export type Team = { id: number; name: string; branch: string; members: User[] }
+
+export type Assignment = {
+  id: number
+  h3: string
+  zone_name: string | null
+  branch: string
+  team_id: number | null
+  team_name: string | null
+  advisor_id: number | null
+  advisor_name: string | null
+  assigned_at: string
+  prospects: number
+}
+
+export type AssignmentsResponse = { assignments: Assignment[]; teams: Team[] }
+
+export type Progress = {
+  key: string
+  label: string
+  branch: string | null
+  contacts: number
+  effective: number
+  applications: number
+  disbursements: number
+  disbursed_amount: number
+  target_contacts: number
+  target_disbursements: number
+  target_amount: number
+  pct: number
+  portfolio_clients: number
+  portfolio_reached: number
+}
+
+export type DailyPoint = { day: string; contacts: number; disbursements: number; disbursed_amount: number }
+
+export type ProgressResponse = {
+  synthetic: boolean
+  period: string
+  total: Progress
+  advisors: Progress[]
+  teams: Progress[]
+  branches: Progress[]
+  daily: DailyPoint[]
 }

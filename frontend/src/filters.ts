@@ -1,9 +1,24 @@
 import type { Zone, ZonesSummary } from './api'
 
-/** Distance options to the user's branch, in minutes (null = whole city). */
-export const DISTANCES = [10, 15, 20, 30, null] as const
-export type Distance = (typeof DISTANCES)[number]
+/** Travel time to the user's branch, in minutes (null = whole city). Estimated: straight
+ * line x 1.35 at 20 km/h. Editable up to the longest trip an advisor makes (2 h 30 min). */
+export type Distance = number | null
+export const DISTANCE_PRESETS = [15, 30, 60, 90, 120, 150] as const
+export const MIN_DISTANCE = 5
+export const MAX_DISTANCE = 150
 export const DEFAULT_DISTANCE: Distance = 15
+
+/** "Hasta 45 min", "Hasta 2 h 30 min" or "Cualquier distancia". */
+export function distanceLabel(d: Distance): string {
+  if (d === null) return 'Cualquier distancia'
+  const h = Math.floor(d / 60)
+  const m = d % 60
+  return `Hasta ${h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`}`
+}
+
+export function clampDistance(minutes: number): number {
+  return Math.min(MAX_DISTANCE, Math.max(MIN_DISTANCE, Math.round(minutes / 5) * 5))
+}
 /** The assistant's "near my branch" means this distance. */
 export const NEAR_BRANCH_MINUTES = 15
 

@@ -1,8 +1,12 @@
 import type { Branch, Zone } from '../../api'
 import {
   DEFAULT_DISTANCE,
-  DISTANCES,
+  DISTANCE_PRESETS,
+  MAX_DISTANCE,
+  MIN_DISTANCE,
   MIN_GAP,
+  clampDistance,
+  distanceLabel,
   NO_FILTERS,
   activeFilters,
   type Distance,
@@ -105,17 +109,14 @@ export function FilterBar(props: Props) {
             })),
           ]}
         />
-        <Combobox
+        <Popover
           icon={<ClockIcon size={16} />}
-          label="Distancia a la agencia"
-          value={String(distance)}
-          onChange={(v) => props.onDistanceChange(v === 'null' ? null : (Number(v) as Distance))}
-          options={DISTANCES.map((d) => ({
-            value: String(d),
-            label: d === null ? 'Cualquier distancia' : `Hasta ${d} min`,
-          }))}
-          width={230}
-        />
+          label={distanceLabel(distance)}
+          width={320}
+          title="Tiempo de viaje del asesor desde la agencia (máximo 2 h 30 min)"
+        >
+          <TravelTime value={distance} onChange={props.onDistanceChange} />
+        </Popover>
         <span className="fb-sep" aria-hidden />
         <Popover
           icon={<FilterIcon size={16} />}
@@ -213,6 +214,56 @@ export function FilterBar(props: Props) {
           </Popover>
         </div>
       </div>
+    </section>
+  )
+}
+
+/** Travel-time filter: quick presets plus a slider and a number, 5 to 150 minutes. */
+function TravelTime({ value, onChange }: { value: Distance; onChange: (d: Distance) => void }) {
+  const minutes = value ?? MAX_DISTANCE
+  return (
+    <section className="pop-section travel">
+      <span className="sec">Tiempo de viaje desde la agencia</span>
+      <div className="chips">
+        {DISTANCE_PRESETS.map((d) => (
+          <button key={d} className={`chip ${value === d ? 'on' : ''}`} onClick={() => onChange(d)}>
+            {distanceLabel(d).replace('Hasta ', '')}
+          </button>
+        ))}
+        <button className={`chip ${value === null ? 'on' : ''}`} onClick={() => onChange(null)}>
+          Cualquiera
+        </button>
+      </div>
+      <div className="travel-edit">
+        <input
+          type="range"
+          min={MIN_DISTANCE}
+          max={MAX_DISTANCE}
+          step={5}
+          value={minutes}
+          aria-label="Minutos de viaje"
+          onChange={(e) => onChange(clampDistance(Number(e.target.value)))}
+        />
+        <label className="travel-num">
+          <input
+            type="number"
+            min={MIN_DISTANCE}
+            max={MAX_DISTANCE}
+            step={5}
+            value={value ?? ''}
+            placeholder="—"
+            aria-label="Minutos de viaje (número)"
+            onChange={(e) => {
+              const n = Number(e.target.value)
+              if (e.target.value !== '' && Number.isFinite(n)) onChange(clampDistance(n))
+            }}
+          />
+          min
+        </label>
+      </div>
+      <span className="small note">
+        Estimado en línea recta × 1,35 a 20 km/h. Máximo 2 h 30 min, el viaje más largo de un asesor.
+      </span>
     </section>
   )
 }

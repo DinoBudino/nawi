@@ -473,11 +473,17 @@ class ProspectOut(BaseModel):
     last_result: str | None = None
 
 
+class ZoneCount(BaseModel):
+    h3: str
+    zone_name: str | None
+    count: int
+
+
 class ProspectsResponse(BaseModel):
     synthetic: bool = True
     total: int
     prospects: list[ProspectOut]
-    by_zone: dict[str, int]  # h3 -> prospects (whole scope, not only this page)
+    by_zone: list[ZoneCount]  # whole scope (not only this page), most prospects first
 
 
 class ProspectDetailResponse(BaseModel):

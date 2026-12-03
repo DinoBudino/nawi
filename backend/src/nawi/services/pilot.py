@@ -46,6 +46,7 @@ from nawi.schemas import (
     ProspectsResponse,
     RccDebtOut,
     TeamOut,
+    ZoneCount,
 )
 from nawi.services.users import to_out
 
@@ -303,7 +304,10 @@ def list_prospects(
     return ProspectsResponse(
         total=total,
         prospects=[_prospect_out(r, names, last) for r in rows],
-        by_zone={k: v for k, v in by_zone.items() if k},
+        by_zone=sorted(
+            (ZoneCount(h3=k, zone_name=names.get(k), count=v) for k, v in by_zone.items() if k),
+            key=lambda z: -z.count,
+        ),
     )
 
 

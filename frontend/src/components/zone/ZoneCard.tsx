@@ -8,9 +8,10 @@ type Props = {
   onCompare: () => void
   onClose: () => void
   onOpenDetail: () => void
+  action?: { label: string; run: () => void } | null
 }
 
-export function ZoneCard({ zone, compareWith, onCompare, onClose, onOpenDetail }: Props) {
+export function ZoneCard({ zone, compareWith, onCompare, onClose, onOpenDetail, action }: Props) {
   const competitors =
     zone.competitors === null ? 's/d' : `${zone.competitors} ${zone.competitors === 1 ? 'punto' : 'puntos'}`
   return (
@@ -84,6 +85,11 @@ export function ZoneCard({ zone, compareWith, onCompare, onClose, onOpenDetail }
           Comparar
         </button>
       </div>
+      {action && (
+        <button className="btn ghost assign-btn" onClick={action.run}>
+          {action.label}
+        </button>
+      )}
     </div>
   )
 }

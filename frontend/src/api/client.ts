@@ -1,4 +1,8 @@
 import type {
+  Activity,
+  ActivityIn,
+  Assignment,
+  AssignmentsResponse,
   AssistantContext,
   AssistantResponse,
   BranchesResponse,
@@ -6,7 +10,14 @@ import type {
   CatalogItemIn,
   CatalogResponse,
   Coverage,
+  ClientDetailResponse,
   PlanResponse,
+  PortfolioFilters,
+  PortfolioResponse,
+  ProgressResponse,
+  ProspectDetailResponse,
+  ProspectsResponse,
+  User,
   ZoneDetailResponse,
   ZoneFilters,
   ZonesResponse,
@@ -25,8 +36,14 @@ export class ApiError extends Error {
   }
 }
 
+/** Fired when the session expired, so the app can show the sign-in screen again. */
+export const UNAUTHORIZED_EVENT = 'nawi:unauthorized'
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init)
+  const response = await fetch(url, { credentials: 'same-origin', ...init })
+  if (response.status === 401 && !url.startsWith('/api/auth/')) {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+  }
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
     throw new ApiError(response.status, url, typeof body?.detail === 'string' ? body.detail : null)
@@ -40,10 +57,13 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
-function query(params: Record<string, string | number | boolean | null | undefined>): string {
+type QueryValue = string | number | boolean | null | undefined
+function query(params: Record<string, QueryValue | QueryValue[]>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
-    if (value !== null && value !== undefined) search.set(key, String(value))
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== null && item !== undefined && item !== '') search.append(key, String(item))
+    }
   }
   const text = search.toString()
   return text ? `?${text}` : ''
@@ -76,6 +96,26 @@ export const api = {
   updateCatalogItem: (id: number, item: CatalogItemIn) =>
     request<CatalogItem>(`/api/catalog/${id}`, json('PUT', item)),
   deleteCatalogItem: (id: number) => request<void>(`/api/catalog/${id}`, { method: 'DELETE' }),
+  // sign-in
+  login: (username: string, password: string) =>
+    request<User>('/api/auth/login', json('POST', { username, password })),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  me: () => request<User>('/api/auth/me'),
+  // synthetic pilot
+  portfolio: (filters: PortfolioFilters = {}) =>
+    request<PortfolioResponse>(`/api/portfolio${query(filters)}`),
+  client: (operation: string) =>
+    request<ClientDetailResponse>(`/api/portfolio/${encodeURIComponent(operation)}`),
+  prospects: (params: { h3?: string | null; limit?: number; offset?: number } = {}) =>
+    request<ProspectsResponse>(`/api/prospects${query(params)}`),
+  prospect: (dni: string) => request<ProspectDetailResponse>(`/api/prospects/${encodeURIComponent(dni)}`),
+  recordActivity: (body: ActivityIn) => request<Activity>('/api/activities', json('POST', body)),
+  activities: (limit = 50) => request<Activity[]>(`/api/activities${query({ limit })}`),
+  assignments: () => request<AssignmentsResponse>('/api/assignments'),
+  assign: (body: { h3: string; team_id?: number | null; advisor_id?: number | null }) =>
+    request<Assignment>('/api/assignments', json('POST', body)),
+  unassign: (id: number) => request<void>(`/api/assignments/${id}`, { method: 'DELETE' }),
+  progress: (period?: string | null) => request<ProgressResponse>(`/api/progress${query({ period })}`),
   ask: (message: string, context: AssistantContext = {}, signal?: AbortSignal) =>
     request<AssistantResponse>('/api/assistant', {
       method: 'POST',
