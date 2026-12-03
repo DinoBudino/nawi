@@ -18,6 +18,25 @@ def test_zones_filters_are_validated(client):
     assert client.get("/api/zones", params={"max_minutes": 15}).status_code == 200
 
 
+def test_ranking_pages_follow_filters_and_order(client):
+    ranked = client.get("/api/zones").json()["zones"]
+    request = {"filters": {"only_profitable": True}, "page_size": 2}
+    first = client.post("/api/zones/ranking", json=request).json()
+    second = client.post("/api/zones/ranking", json={**request, "offset": 2}).json()
+    assert first["total"] == len(ranked)
+    assert [z["h3"] for z in first["zones"] + second["zones"]] == [z["h3"] for z in ranked[:4]]
+
+    district = ranked[0]["district"]
+    allowed = [z["h3"] for z in ranked if z["district"] == district][:2]
+    filtered = client.post(
+        "/api/zones/ranking",
+        json={**request, "district": district, "allowed_h3": allowed},
+    ).json()
+    assert filtered["total"] == len(allowed)
+    assert {z["h3"] for z in filtered["zones"]} == set(allowed)
+    assert client.post("/api/zones/ranking", json={**request, "page_size": 0}).status_code == 422
+
+
 def test_zone_detail_and_404(client):
     h3 = client.get("/api/zones").json()["zones"][0]["h3"]
     body = client.get(f"/api/zones/{h3}").json()

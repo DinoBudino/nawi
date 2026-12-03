@@ -7,6 +7,8 @@ from nawi.api.deps import DbDep, ReposDep
 from nawi.schemas import (
     MAX_TRAVEL_MINUTES,
     BusinessesResponse,
+    RankingPage,
+    RankingPageRequest,
     ZoneDetailResponse,
     ZoneFilters,
     ZonesResponse,
@@ -50,6 +52,11 @@ def list_zones(
         limit=limit,
     )
     return zone_service.list_zones(repos.zones, filters)
+
+
+@router.post("/ranking", response_model=RankingPage)
+def ranking_page(request: RankingPageRequest, repos: ReposDep) -> RankingPage:
+    return zone_service.ranking_page(repos.zones, request)
 
 
 @router.get("/{h3}")

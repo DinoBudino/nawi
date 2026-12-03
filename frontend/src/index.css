@@ -146,7 +146,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); ou
 .chip.solid { background: var(--brand); color: #fff; }
 .chip.sm { padding: 4px 10px; font-size: 12px; }
 
-/* The ranking shows a short preview; the full ranking opens in a modal table. */
+/* The ranking scrolls within the map card; the sortable table opens in a modal. */
 .list-head { padding: 0 10px; }
 .list { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; }
 .item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; text-align: left; }
@@ -610,10 +610,12 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .ranking.open .ranking-head .chev { transform: rotate(180deg); }
 .ranking.open .ranking-head { border-bottom-color: var(--line); }
 .ranking-head { border-bottom: 1px solid transparent; transition: background 180ms ease, border-color 200ms ease; }
-.ranking-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 160ms ease; }
+.ranking-body { display: grid; grid-template-rows: 0fr; min-height: 0; overflow: hidden; opacity: 0; transition: grid-template-rows 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 160ms ease; }
 .ranking.open .ranking-body { grid-template-rows: 1fr; opacity: 1; }
-.ranking-body-clip { min-height: 0; overflow: hidden; }
-.ranking .zones { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 10px; min-height: 0; overflow-y: auto; }
+.ranking-body-clip { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ranking .zones { display: flex; flex: 1; flex-direction: column; gap: 8px; padding: 8px 8px 10px; min-height: 0; overflow: hidden; }
+.ranking .list { flex: 1; min-height: 0; overflow-y: auto; }
+.ranking-status { padding: 10px; text-align: center; }
 .table-btn { gap: 7px; }
 .legend-branches .house { flex: none; }
 :root[data-theme='dark'] .search-results { box-shadow: var(--elev-2), 0 0 0 1px var(--line); }

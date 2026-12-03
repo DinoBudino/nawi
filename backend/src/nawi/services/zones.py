@@ -7,6 +7,8 @@ from nawi.repositories.base import ZoneRepository
 from nawi.schemas import (
     CatalogItem,
     CatalogItemIn,
+    RankingPage,
+    RankingPageRequest,
     UnprofitableZone,
     Zone,
     ZoneDetail,
@@ -138,6 +140,31 @@ def list_zones(repo: ZoneRepository, filters: ZoneFilters) -> ZonesResponse:
         ),
         zones=zones,
         unprofitable=unprofitable,
+    )
+
+
+def ranking_page(repo: ZoneRepository, request: RankingPageRequest) -> RankingPage:
+    """Return only the requested ranking slice after applying every visible list filter."""
+    filters = request.filters.model_copy(update={"only_profitable": True, "limit": None})
+    allowed = set(request.allowed_h3) if request.allowed_h3 is not None else None
+    records = (at_branch(record, filters.branch) for record in repo.records())
+    ranked = (
+        to_zone(record, filters.inclusion_weight)
+        for record in records
+        if _matches(record, filters)
+    )
+    zones = sorted(ranked, key=lambda zone: zone.priority, reverse=True)
+    filtered = [
+        zone for zone in zones
+        if (request.district is None or zone.district == request.district)
+        and (not request.no_competition or (zone.competitors or 0) == 0)
+        and (not request.high_gap or zone.gap >= 500)
+        and (not request.reliable or zone.certainty >= 0.65)
+        and (allowed is None or zone.h3 in allowed)
+    ]
+    return RankingPage(
+        zones=filtered[request.offset : request.offset + request.page_size],
+        total=len(filtered),
     )
 
 

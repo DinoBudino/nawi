@@ -271,6 +271,14 @@ export default function App({
                 summary={summary}
                 selected={selected}
                 error={error}
+                query={{
+                  filters: { branch, inclusion_weight: inclusionWeight, max_minutes: maxMinutes, only_profitable: true },
+                  district: filters.district,
+                  no_competition: filters.noCompetition,
+                  high_gap: filters.highGap,
+                  reliable: filters.reliable,
+                  allowed_h3: onlyZones ? [...onlyZones] : null,
+                }}
                 onSelect={select}
                 onExportCsv={exportCsv}
               />

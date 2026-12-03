@@ -18,6 +18,8 @@ import type {
   ProgressResponse,
   ProspectDetailResponse,
   ProspectsResponse,
+  RankingPage,
+  RankingPageQuery,
   User,
   ZoneDetailResponse,
   ZoneFilters,
@@ -73,6 +75,8 @@ function query(params: Record<string, QueryValue | QueryValue[]>): string {
 // Requests go to /api/*; Vite proxies them to the Python API in development.
 export const api = {
   zones: (filters: ZoneFilters = {}) => request<ZonesResponse>(`/api/zones${query(filters)}`),
+  ranking: (params: RankingPageQuery & { offset: number; page_size: number }) =>
+    request<RankingPage>('/api/zones/ranking', json('POST', params)),
   zone: (h3: string, inclusionWeight?: number, branch?: string | null) =>
     request<ZoneDetailResponse>(
       `/api/zones/${encodeURIComponent(h3)}${query({ inclusion_weight: inclusionWeight, branch })}`,
