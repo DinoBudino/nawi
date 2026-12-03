@@ -5,12 +5,21 @@ Needs `nawi seed users` and `nawi seed portfolio` (both are in the shared dump).
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 
 from nawi.api.deps import current_user
 from nawi.api.main import create_app
 
 pytestmark = pytest.mark.db
+
+
+@pytest.fixture(autouse=True)
+def require_pilot_schema():
+    """A reachable database may still be on the previous migration."""
+    from nawi.db import get_engine
+
+    if not inspect(get_engine()).has_table("users", schema="app"):
+        pytest.skip("pilot schema not migrated")
 
 
 def _as(username: str) -> TestClient:

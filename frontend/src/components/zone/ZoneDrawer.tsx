@@ -15,6 +15,7 @@ type Props = {
   onDownload: () => void
   onBack: () => void
   onOpenCatalog: () => void
+  pending?: boolean
 }
 
 const n = (value: number | null) => (value === null ? 's/d' : formatNumber(value))
@@ -39,7 +40,7 @@ function thousands(soles: number): string {
 }
 
 export function ZoneDrawer(props: Props) {
-  const { zone, rank, peers, synthetic, compareWith, compareRank, onCompare, onDownload, onBack, onOpenCatalog } = props
+  const { zone, rank, peers, synthetic, compareWith, compareRank, onCompare, onDownload, onBack, onOpenCatalog, pending = false } = props
   const drivers = [...zone.drivers].sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution))
   const total = drivers.reduce((sum, d) => sum + Math.abs(d.contribution), 0) || 1
   const maxContribution = Math.max(0.01, ...drivers.map((d) => Math.abs(d.contribution)))
@@ -71,7 +72,7 @@ export function ZoneDrawer(props: Props) {
         : `${zone.competitors} puntos de la competencia a 1 km`
 
   return (
-    <aside className="drawer" aria-label={`Ficha completa de ${zone.name}`}>
+    <aside className="drawer" aria-label={`Ficha completa de ${zone.name}`} aria-busy={pending || undefined}>
       <header className="drawer-head">
         <button className="btn ghost square" onClick={onBack} aria-label="Volver al mapa">
           ←
@@ -85,6 +86,7 @@ export function ZoneDrawer(props: Props) {
             <span className={`level ${certainty.toLowerCase()}`}>Certeza {certainty.toLowerCase()}</span>
             {competition && <span>{competition}</span>}
           </div>
+          {pending && <div className="zone-loading-hint" role="status">Cargando siguiente zona…</div>}
         </div>
       </header>
 
@@ -245,13 +247,13 @@ export function ZoneDrawer(props: Props) {
       </div>
 
       <footer className="drawer-foot">
-        <button className="btn primary grow" onClick={onDownload}>
+        <button className="btn primary grow" onClick={onDownload} disabled={pending}>
           Descargar ficha (PDF)
         </button>
         <button
           className="btn ghost grow"
           onClick={onCompare}
-          disabled={!compareWith}
+          disabled={pending || !compareWith}
           title={compareWith ? `Pide al asistente comparar con ${compareWith}` : undefined}
         >
           Comparar con la n.º {compareRank}

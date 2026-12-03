@@ -1,5 +1,16 @@
 import type { Branch, UnprofitableZone } from '../../api'
-import { BRANCH_ROLES, HOUSE_PATH, branchRole, rgb, type BranchRole } from './branches'
+import {
+  AGENCY_PIN_PATH,
+  AGENCY_SHOP_AWNING_PATH,
+  AGENCY_SHOP_BASE_PATH,
+  AGENCY_SHOP_DOOR_PATH,
+  AGENCY_SHOP_ROOF_PATH,
+  AGENCY_SHOP_SEAMS_PATH,
+  BRANCH_ROLES,
+  branchRole,
+  rgb,
+  type BranchRole,
+} from './branches'
 import { COLOR_SCALE, INCLUSION_LINE, SATURATED_FILL } from './layers'
 import { METRICS, type MapMetric } from './metrics'
 
@@ -51,15 +62,18 @@ export function Legends({ metric, branches, unprofitable = [] }: Props) {
           <ul className="legend-branches">
             {roles.map((role) => (
               <li key={role} title={BRANCH_ROLES[role].description}>
-                <svg className="house" width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+                <svg className="house" width="18" height="21" viewBox="0 0 24 28" aria-hidden>
                   <path
-                    d={HOUSE_PATH}
+                    d={AGENCY_PIN_PATH}
                     fill={rgb(BRANCH_ROLES[role].color)}
-                    stroke="#fff"
-                    strokeWidth="1.7"
-                    strokeLinejoin="round"
-                    paintOrder="stroke"
                   />
+                  <g fill="none" stroke="#fff" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={AGENCY_SHOP_BASE_PATH} />
+                    <path d={AGENCY_SHOP_ROOF_PATH} />
+                    <path d={AGENCY_SHOP_AWNING_PATH} />
+                    <path d={AGENCY_SHOP_SEAMS_PATH} strokeWidth=".8" />
+                  </g>
+                  <path d={AGENCY_SHOP_DOOR_PATH} fill="#fff" />
                 </svg>
                 {BRANCH_ROLES[role].label}
               </li>

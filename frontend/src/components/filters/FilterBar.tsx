@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { Branch, Zone } from '../../api'
 import {
   DEFAULT_DISTANCE,
@@ -14,7 +15,7 @@ import {
 } from '../../filters'
 import type { MapMetric } from '../map/metrics'
 import { METRICS } from '../map/metrics'
-import { ClockIcon, DownloadIcon, FileCsvIcon, FilePdfIcon, FilterIcon, HomeIcon, LayersIcon, PinIcon, ResetIcon } from '../icons'
+import { ClockIcon, DownloadIcon, FileCsvIcon, FilePdfIcon, FilterIcon, LayersIcon, PinIcon, ResetIcon, StoreIcon } from '../icons'
 import { Combobox } from './Combobox'
 import { LayerSelector } from './LayerSelector'
 import { Popover } from './Popover'
@@ -67,6 +68,20 @@ const ALL_BRANCHES = '' // the API then measures minutes from the nearest branch
 
 /** Everything that narrows or changes the map, in one bar above it: search first. */
 export function FilterBar(props: Props) {
+  const barRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const bar = barRef.current
+    const app = bar?.closest<HTMLElement>('.app')
+    if (!bar || !app) return
+    const observer = new ResizeObserver(() => {
+      app.style.setProperty('--filterbar-height', `${bar.getBoundingClientRect().height}px`)
+    })
+    observer.observe(bar)
+    return () => {
+      observer.disconnect()
+      app.style.removeProperty('--filterbar-height')
+    }
+  }, [])
   const { filters, onFiltersChange, branch, branches, distance } = props
   // What differs from the starting view (the agency's default distance does not count).
   const count = activeFilters(filters) + Number(distance !== DEFAULT_DISTANCE)
@@ -80,7 +95,7 @@ export function FilterBar(props: Props) {
   const layer = METRICS.find((m) => m.id === props.metric)
 
   return (
-    <section className="filterbar" aria-label="Filtros del mapa">
+    <section ref={barRef} className="filterbar" aria-label="Filtros del mapa">
       <div className="fb-row">
         <span className="fb-title">Filtros:</span>
         <Combobox
@@ -95,7 +110,7 @@ export function FilterBar(props: Props) {
           ]}
         />
         <Combobox
-          icon={<HomeIcon size={16} />}
+          icon={<StoreIcon size={16} />}
           label="Agencia"
           searchable
           value={branch ?? ALL_BRANCHES}

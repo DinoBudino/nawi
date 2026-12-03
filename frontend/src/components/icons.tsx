@@ -38,8 +38,13 @@ export const PinIcon = icon(
     <circle cx="12" cy="10" r="2.3" />
   </>,
 )
-/** The agency: a little house. The map uses the same shape (see map/branches.ts). */
-export const HomeIcon = icon(<path d="M3.5 11 12 3.5 20.5 11M5.5 9.5V20h5v-5.5h3V20h5V9.5" />)
+/** Agency storefront, matching the white symbol inside the map markers. */
+export const StoreIcon = icon(
+  <>
+    <path d="M7.5 5.5h9l2.5 5c.4.8-.1 1.7-1 1.7H6c-.9 0-1.4-.9-1-1.7l2.5-5Z" />
+    <path d="m9.5 7.5-.5 3m5.5-3 .5 3M6 12.2v6.3c0 .55.45 1 1 1h10c.55 0 1-.45 1-1v-6.3M10.5 19.5v-4h3v4" />
+  </>,
+)
 export const ClockIcon = icon(
   <>
     <circle cx="12" cy="12" r="8.5" />
