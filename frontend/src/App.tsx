@@ -286,23 +286,25 @@ export default function App() {
           </button>
         )}
       </div>
-      <AssistantPanel
-        context={{
-          branch,
-          inclusion_weight: inclusionWeight,
-          max_minutes: maxMinutes,
-          layer: metric,
-          selected_zone: selected,
-        }}
-        zones={zones}
-        selectedZone={detail}
-        request={assistantRequest}
-        onActions={applyActions}
-        onSelectZone={openZone}
-        onBusyChange={setAssistantBusy}
-        open={chatOpen}
-        onClose={toggleChat}
-      />
+      <div className="assistant-slot">
+        <AssistantPanel
+          context={{
+            branch,
+            inclusion_weight: inclusionWeight,
+            max_minutes: maxMinutes,
+            layer: metric,
+            selected_zone: selected,
+          }}
+          zones={zones}
+          selectedZone={detail}
+          request={assistantRequest}
+          onActions={applyActions}
+          onSelectZone={openZone}
+          onBusyChange={setAssistantBusy}
+          open={chatOpen}
+          onClose={toggleChat}
+        />
+      </div>
     </div>
   )
 }
