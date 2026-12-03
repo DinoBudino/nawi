@@ -187,14 +187,45 @@ cd ../frontend && npx tsc -b && npm run lint
 | `uv run nawi pipeline run [raw\|core\|features\|modeling]` | Corre una etapa (o todas) |
 | `uv run nawi pipeline run --only sbs` | Corre solo una fuente o paso |
 | `uv run nawi pipeline run --dry-run` | Calcula sin escribir |
+| `uv run nawi seed users` | Usuarios demo de la sede 2 (contraseña: `DEMO_PASSWORD` de `.env`) |
+| `uv run nawi seed portfolio [--as-of AAAA-MM-DD]` | Cartera, RCC, asignaciones y 2 semanas de gestiones **sintéticas** (borra las gestiones registradas) |
+| `uv run nawi businesses locate` | Ubica los negocios SUNAT con OpenStreetMap (gratis) y carga `core.business_registry` |
+| `uv run nawi businesses locate --google-max N` | Además, simula cuántos pedidos haría a Google para lo que OSM no ubicó; **no envía nada** |
 | `uv run nawi eval-assistant [--repeat 3] [--demo]` | 15 preguntas al asistente; meta ≥ 80 % (usa `OPENAI_API_KEY`) |
 | `uv run pytest` | Pruebas (las de base se saltan si no hay PostGIS) |
 | `uv run ruff check . && uv run ruff format .` | Estilo |
 | `uv sync --group ml` | Instala las librerías de modelado y Jupyter |
 
+## Perfiles del piloto (sede 2)
+
+La app pide iniciar sesión. Tras restaurar el respaldo o correr `nawi seed users` y `nawi seed
+portfolio`, hay tres perfiles de prueba; la contraseña de todos es `DEMO_PASSWORD` de `.env`:
+
+| Usuario | Perfil | Ve |
+|---|---|---|
+| `asesor.institucional1` | Asesor de negocios (Sede Institucional) | Mi cartera, Mi avance, Mis zonas, Potenciales |
+| `lider.institucional` | Líder administrador | Mapa (asigna zonas), Asignaciones, Avance del equipo, Potenciales, Cartera |
+| `jefe.zonal` | Jefe zonal (7 tiendas de la sede 2) | Mapa, Avance por tienda, Potenciales, Cartera, Asignaciones |
+
+Hay más asesores (`asesor.institucional2`…`6`, dos por tienda) y un líder por tienda (`lider.larco`,
+`lider.hermelinda`, `lider.peru`, `lider.esperanza`, `lider.capricornio`, `lider.milagro`).
+La cartera (104 créditos), el RCC (≈ 3 000 personas) y los nombres, DNI y teléfonos son **sintéticos**.
+El backend aplica los mismos permisos que la interfaz (403 o 404 fuera del alcance del perfil).
+
+**Negocios formales de una zona.** En la ficha, «Negocios · Ver detalle» lista los contribuyentes
+activos de la SUNAT ubicados en la zona, con dirección, dueño (solo personas naturales, RUC 10),
+un minimapa y descarga CSV. La ubicación sale de la dirección escrita cruzada con calles y
+urbanizaciones de OpenStreetMap (≈ 79 % de 35 890 negocios ubicados, sin costo).
+
 ## Claves
 
+- `SESSION_SECRET` y `DEMO_PASSWORD` (en `.env`): firma de la sesión y contraseña de los usuarios
+  demo. Genera un secreto largo y aleatorio; sin él, las sesiones se pierden al reiniciar la API.
 - `OPENAI_API_KEY` (en `.env`): sin ella, el asistente responde en **modo demo**.
+- `GOOGLE_GEOCODING_API_KEY` (opcional, en `.env`): solo la usa `nawi businesses locate` para lo que
+  OSM no ubicó, y **solo** con `--google-max N --confirm`. Tope duro de 5 000 pedidos al mes
+  (contador en `data/processed/geocode_usage.json`) y caché en `data/processed/geocode_cache.parquet`.
+  La app nunca llama a Geocoding. Pon además un límite diario en la consola de Google Cloud.
 - Mapa base: por defecto **MapLibre + OpenFreeMap** (datos de OpenStreetMap), gratis y sin clave.
 - Opcional: con `VITE_GOOGLE_MAPS_API_KEY` y `VITE_GOOGLE_MAPS_MAP_ID` en `frontend/.env` se usa
   Google Maps en su lugar (requiere cuenta de facturación en Google Cloud). Restringe la clave por

@@ -94,11 +94,11 @@ def _zones_in_scope(session: Session, scope: Scope) -> set[str] | None:
 
 
 def _advisor_names(session: Session) -> dict[int, str]:
-    return dict(session.execute(select(User.id, User.full_name)).tuples().all())
+    return dict(session.execute(select(User.id, User.full_name)).all())
 
 
 def _zone_names(session: Session) -> dict[str, str]:
-    return dict(session.execute(select(Cell.h3, Cell.name)).tuples().all())
+    return dict(session.execute(select(Cell.h3, Cell.name)).all())
 
 
 def _client_row(c: PortfolioClient, advisors: dict[int, str]) -> PortfolioRow:
@@ -258,9 +258,7 @@ def _last_results(session: Session, dnis: list[str]) -> dict[str, str]:
         .where(ClientActivity.dni.in_(dnis))
         .subquery()
     )
-    return dict(
-        session.execute(select(ranked.c.dni, ranked.c.result).where(ranked.c.n == 1)).tuples().all()
-    )
+    return dict(session.execute(select(ranked.c.dni, ranked.c.result).where(ranked.c.n == 1)).all())
 
 
 def _prospect_out(row, names: dict[str, str], last: dict[str, str]) -> ProspectOut:
@@ -289,9 +287,9 @@ def list_prospects(
     base = _prospect_query(zones).subquery()
     total = session.scalar(select(func.count()).select_from(base)) or 0
     by_zone = dict(
-        session.execute(select(base.c.h3, func.count()).group_by(base.c.h3).order_by(base.c.h3))
-        .tuples()
-        .all()
+        session.execute(
+            select(base.c.h3, func.count()).group_by(base.c.h3).order_by(base.c.h3)
+        ).all()
     )
     rows = session.execute(
         _prospect_query(zones)
@@ -369,9 +367,7 @@ def recent_activities(session: Session, scope: Scope, limit: int) -> list[Activi
             select(RccDebtor.dni, RccDebtor.full_name).where(
                 RccDebtor.dni.in_({a.dni for a in rows})
             )
-        )
-        .tuples()
-        .all()
+        ).all()
     )
     advisors = _advisor_names(session)
     return [_activity_out(a, advisors, names) for a in rows]
@@ -408,14 +404,12 @@ def list_assignments(session: Session, scope: Scope) -> AssignmentsResponse:
     rows = session.scalars(stmt.order_by(ZoneAssignment.branch, ZoneAssignment.id)).all()
     names = _zone_names(session)
     advisors = _advisor_names(session)
-    team_names = dict(session.execute(select(Team.id, Team.name)).tuples().all())
+    team_names = dict(session.execute(select(Team.id, Team.name)).all())
     zones = {a.h3 for a in rows}
     counts: dict[str, int] = {}
     if zones:
         base = _prospect_query(zones).subquery()
-        counts = dict(
-            session.execute(select(base.c.h3, func.count()).group_by(base.c.h3)).tuples().all()
-        )
+        counts = dict(session.execute(select(base.c.h3, func.count()).group_by(base.c.h3)).all())
     return AssignmentsResponse(
         assignments=[
             AssignmentOut(

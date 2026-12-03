@@ -24,6 +24,8 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+import numpy as np
+import shapely
 from shapely import STRtree
 from shapely.geometry import LineString, MultiLineString, MultiPoint, Point, shape
 from shapely.ops import nearest_points
@@ -130,6 +132,12 @@ def to_lnglat(x: float, y: float) -> tuple[float, float]:
     return (x / M_PER_DEG_LNG - 79.0, y / M_PER_DEG_LAT + LAT0)
 
 
+def _project_array(coords: np.ndarray) -> np.ndarray:
+    return np.column_stack(
+        ((coords[:, 0] + 79.0) * M_PER_DEG_LNG, (coords[:, 1] - LAT0) * M_PER_DEG_LAT)
+    )
+
+
 def _project(geom_lnglat: Iterable[tuple[float, float]]) -> list[tuple[float, float]]:
     return [to_xy(lng, lat) for lng, lat in geom_lnglat]
 
@@ -199,13 +207,11 @@ def build_index(
     ubigeo_prefix: str = "1301",
 ) -> OsmIndex:
     """Index the raw Overpass answers and district polygons (all in lng/lat)."""
-    from shapely.ops import transform
-
     districts = {}
     for feature in districts_geojson["features"]:
         ubigeo = str(feature["properties"].get("ubigeo", ""))
         if ubigeo.startswith(ubigeo_prefix):
-            districts[ubigeo] = transform(lambda x, y: to_xy(x, y), shape(feature["geometry"]))
+            districts[ubigeo] = shapely.transform(shape(feature["geometry"]), _project_array)
     index = OsmIndex(districts=districts)
 
     pieces: dict[tuple[str, str], list[LineString]] = defaultdict(list)
@@ -278,22 +284,30 @@ def infer_zones(index: OsmIndex, zone_streets: dict[tuple[str, str], set[str]]) 
         if len(geoms) < 2:
             continue
         best: tuple[float, Point] | None = None
-        for i, geom in enumerate(geoms):
-            lines = geom.geoms if isinstance(geom, MultiLineString) else [geom]
-            for line in lines:
-                for x, y in line.coords:
-                    point = Point(x, y)
-                    others = sorted(
-                        min(g.distance(point), 3_000) for j, g in enumerate(geoms) if j != i
-                    )
-                    score = others[len(others) // 2]
-                    if best is None or score < best[0]:
-                        best = (score, point)
+        for i, point in _candidates(geoms):
+            others = sorted(min(g.distance(point), 3_000) for j, g in enumerate(geoms) if j != i)
+            score = others[len(others) // 2]
+            if best is None or score < best[0]:
+                best = (score, point)
         if best and best[0] <= ZONE_FROM_STREETS_M and index.in_district(best[1], ubigeo):
             index.zones[(ubigeo, key)] = best[1]
             added += 1
     _rebuild_bases(index)
     return added
+
+
+def _candidates(geoms: list) -> Iterable[tuple[int, Point]]:
+    """Vertices of each street and the points where two of them cross."""
+    for i, geom in enumerate(geoms):
+        for line in geom.geoms if isinstance(geom, MultiLineString) else [geom]:
+            for x, y in line.coords:
+                yield i, Point(x, y)
+        for other in geoms[i + 1 :]:
+            crossing = geom.intersection(other)
+            points = getattr(crossing, "geoms", [crossing])
+            for p in points:
+                if isinstance(p, Point) and not p.is_empty:
+                    yield i, p
 
 
 def _closest_piece(lines: list[LineString], target: Point) -> tuple[float, Point]:
