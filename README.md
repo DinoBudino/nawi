@@ -144,7 +144,7 @@ minutos según la conexión; después reutiliza lo descargado en `data/raw/`.
 |---|---|---|
 | raw | Descarga y filtra a Trujillo: Censo 2025 y PNUD (distritos), Meta (población 30 m), Open Buildings (~470 MB), SBS (créditos por oficina), SUNAT (~380 MB), OpenStreetMap | `uv run nawi pipeline run raw` |
 | core | Grilla H3 de Trujillo en la base | `uv run nawi pipeline run core` |
-| features | Variables por celda: población, negocios, minutos a cada agencia, competencia | `uv run nawi pipeline run features` |
+| features | Variables por celda: población, negocios, minutos a cada agencia (por calles de OSM, `osm/roads.json`), competencia | `uv run nawi pipeline run features` |
 | modeling | Entrena el modelo con 196 provincias, puntúa las celdas y guarda SHAP | `uv run nawi pipeline run modeling` |
 
 El catálogo de productos y acciones se crea solo la primera vez que se abre (tabla
@@ -214,8 +214,17 @@ El backend aplica los mismos permisos que la interfaz (403 o 404 fuera del alcan
 
 **Negocios formales de una zona.** En la ficha, «Negocios · Ver detalle» lista los contribuyentes
 activos de la SUNAT ubicados en la zona, con dirección, dueño (solo personas naturales, RUC 10),
-un minimapa y descarga CSV. La ubicación sale de la dirección escrita cruzada con calles y
-urbanizaciones de OpenStreetMap (≈ 79 % de 35 890 negocios ubicados, sin costo).
+un minimapa y descarga CSV. La ubicación sale de la dirección escrita cruzada con calles,
+urbanizaciones y lugares con nombre (colegios, mercados, parques) de OpenStreetMap: ≈ 86,3 % de
+35 890 negocios ubicados, sin costo.
+
+- **Urbanizaciones que faltan.** `backend/src/nawi/geocode/urbanizaciones_manual.csv` lista las 100
+  urbanizaciones sin ubicar con más negocios (≈ 1 270 negocios). Basta llenar `lat`, `lng` y
+  `fuente` de una fila (el centro de la urbanización, tomado de cualquier mapa) y correr
+  `uv run nawi businesses locate` y luego `uv run nawi pipeline run features` y `modeling`.
+- **Registro en campo.** Asesores y líderes registran en «Ver detalle» los negocios informales que
+  encuentran y el dueño de negocios formales (la SUNAT solo lo publica para RUC 10). Quedan en
+  `app.field_businesses`, salen en la ficha, el minimapa y el CSV, y no cambian el modelo.
 
 ## Claves
 

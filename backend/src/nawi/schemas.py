@@ -577,11 +577,36 @@ GeocodeLevel = Literal[
 class BusinessOut(BaseModel):
     ruc: str
     name: str
-    owner_name: str | None  # only for natural persons (RUC 10)
+    owner_name: str | None  # natural persons (RUC 10), or recorded in the field
+    owner_source: Literal["sunat", "campo"] | None = None
     is_natural_person: bool
     address: str
     district: str | None
     geocode_level: GeocodeLevel
+    lat: float | None
+    lng: float | None
+
+
+class FieldBusinessIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    ruc: str | None = Field(None, pattern=r"^(10|15|17|20)\d{9}$")  # None: informal
+    owner_name: str | None = Field(None, max_length=120)
+    activity: str | None = Field(None, max_length=80)
+    notes: str | None = Field(None, max_length=500)
+    lat: float | None = Field(None, ge=-9, le=-7)
+    lng: float | None = Field(None, ge=-80, le=-78)
+
+
+class FieldBusinessOut(BaseModel):
+    id: int
+    name: str
+    ruc: str | None
+    is_formal: bool
+    owner_name: str | None
+    activity: str | None
+    notes: str | None
+    advisor_name: str
+    at: datetime
     lat: float | None
     lng: float | None
 
@@ -591,3 +616,4 @@ class BusinessesResponse(BaseModel):
     total: int
     by_level: dict[str, int]
     businesses: list[BusinessOut]
+    field: list[FieldBusinessOut] = []  # found by advisors in the field

@@ -4,8 +4,9 @@ Population: Meta points (30 m) summed per cell and rescaled so each district add
 2024 population. Businesses: SUNAT active taxpayers of the district, plus OSM businesses. The
 district total is spread over its cells by where its businesses were located from their
 written address (`spread_by_location`); the share that could not be located is spread by
-buildings (Open Buildings). Access: straight-line
-distance to the nearest Caja Trujillo branch turned into minutes. Competition: banks and
+buildings (Open Buildings). Access: minutes to each Caja Trujillo branch over the OSM road
+network (`nawi.geo.roads`); without the network file, straight-line distance x 1.35 at
+20 km/h. Competition: banks and
 ATMs of other institutions (OSM) within ~1 km. Financial access: closeness to the 5
 nearest banks, ATMs or branches of any institution (see scoring.financial_access).
 """
@@ -16,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from nawi.geo.branches import TRUJILLO_BRANCHES
+from nawi.geo.roads import RoadGraph
 from nawi.modeling.scoring import financial_access
 
 PROVINCE = "TRUJILLO"
@@ -57,11 +59,13 @@ def build_cells(
     taxpayers: pd.DataFrame,
     resolution: int = 8,
     located: pd.DataFrame | None = None,
+    roads: RoadGraph | None = None,
 ) -> pd.DataFrame:
     """One row per populated H3 cell of Trujillo province with model and score features.
 
     `located`: SUNAT businesses placed from their address (ubigeo, geocode_level, lat, lng);
-    without it, district totals are spread by buildings only.
+    without it, district totals are spread by buildings only. `roads`: the road network for
+    travel minutes; without it, a straight-line estimate.
     """
     province = districts[districts["province"] == PROVINCE].to_crs("EPSG:4326")
     zones = province[["ubigeo", "district", "population", "geometry"]]
@@ -120,12 +124,16 @@ def build_cells(
     dist = _haversine_km(
         cells["lat"].to_numpy()[:, None], cells["lng"].to_numpy()[:, None], blat, blng
     )
-    nearest = dist.argmin(axis=1)
-    cells["branch_km"] = dist.min(axis=1)
+    if roads is not None:
+        minutes = roads.minutes(np.column_stack((blat, blng)), centers)
+    else:
+        minutes = dist * DETOUR / URBAN_KMH * 60
+    nearest = minutes.argmin(axis=1)
+    cells["branch_km"] = dist[np.arange(len(dist)), nearest]
     cells["nearest_branch"] = [TRUJILLO_BRANCHES[i].name for i in nearest]
-    cells["minutes_to_branch"] = cells["branch_km"] * DETOUR / URBAN_KMH * 60
+    cells["minutes_to_branch"] = minutes.min(axis=1)
     # Minutes to every branch: an advisor works from their own branch, not the nearest one.
-    minutes = np.round(dist * DETOUR / URBAN_KMH * 60, 1)
+    minutes = np.round(minutes, 1)
     names = [b.name for b in TRUJILLO_BRANCHES]
     cells["minutes_by_branch"] = [dict(zip(names, row.tolist(), strict=True)) for row in minutes]
 

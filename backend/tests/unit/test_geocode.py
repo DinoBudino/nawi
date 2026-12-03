@@ -8,9 +8,12 @@ import pytest
 
 from nawi.geocode import google
 from nawi.geocode.addresses import (
+    add_manual_zones,
     build_index,
     business_key,
     infer_zones,
+    infer_zones_from_landmarks,
+    landmark_points,
     locate,
     street_key,
     zone_key,
@@ -30,6 +33,10 @@ def test_zone_names_match_across_sources():
     assert zone_key("EL RECREO 2DA ETAPA") == "el recreo 2"
     assert zone_key("SAN ANDRES II ETAPA") == "san andres 2"
     assert zone_key("Asentamiento Humano San Luis") == "san luis"
+    assert zone_key("C.V. COVICORTI ET. 5") == "covicorti 5"
+    assert zone_key("CPME. ALTO TRUJILLO") == "alto trujillo"
+    assert zone_key("CENTRO") == "centro"
+    assert zone_key("SAN JUAN V") == "san juan 5"  # a stage, not a prefix
 
 
 def test_business_key_drops_legal_suffixes():
@@ -84,7 +91,14 @@ def test_short_street_alone_uses_its_middle(index):
 
 
 def test_long_street_alone_is_not_guessed(index):
+    index.default_zones.clear()
     assert locate(index, "130101", street_key("LARGA"), "").level == "sin_ubicar"
+
+
+def test_long_street_without_zone_uses_the_stretch_by_the_centre(index):
+    found = locate(index, "130101", street_key("LARGA"), "")  # Trujillo: Plaza de Armas
+    assert found.level == "calle"
+    assert found.lng == pytest.approx(-79.0299, abs=1e-3)
 
 
 def test_zone_only_and_nothing(index):
@@ -105,6 +119,102 @@ def test_zone_inferred_where_its_streets_meet(index):
     found = locate(index, "130101", "", "las flores")
     assert found.level == "urbanizacion"
     assert found.lng == pytest.approx(-79.02, abs=1e-3)  # the crossing
+
+
+def test_zone_kept_under_an_old_ubigeo_is_found_next_door():
+    # SUNAT still writes Alto Trujillo businesses with El Porvenir's ubigeo.
+    east = [[-79.00, -8.13], [-78.96, -8.13], [-78.96, -8.09], [-79.00, -8.09], [-79.00, -8.13]]
+    far = [[-78.90, -8.13], [-78.86, -8.13], [-78.86, -8.09], [-78.90, -8.09], [-78.90, -8.13]]
+    districts = {
+        "features": [
+            *DISTRICTS["features"],
+            {
+                "properties": {"ubigeo": "130112"},
+                "geometry": {"type": "Polygon", "coordinates": [east]},
+            },
+            {
+                "properties": {"ubigeo": "130199"},
+                "geometry": {"type": "Polygon", "coordinates": [far]},
+            },
+        ]
+    }
+    areas = {"elements": [{"lat": -8.11, "lon": -78.99, "tags": {"name": "Alto Trujillo"}}]}
+    index = build_index(districts, STREETS, areas, SHOPS)
+    assert locate(index, "130101", "", zone_key("C.P. ALTO TRUJILLO")).level == "urbanizacion"
+    assert locate(index, "130199", "", zone_key("ALTO TRUJILLO")).level == "sin_ubicar"  # 9 km
+
+
+def _landmark(name, lng, lat):
+    return {"lat": lat, "lon": lng, "tags": {"name": name}}
+
+
+def test_zone_placed_by_landmarks_named_after_it(index):
+    landmarks = landmark_points(
+        {
+            "elements": [
+                _landmark("Institución Educativa Ingeniería", -79.03, -8.12),
+                _landmark("I.E. Inicial Ingeniería", -79.0302, -8.1201),
+                _landmark("Mercado Los Pinos", -79.035, -8.095),
+                _landmark("Parque Los Pinos", -79.005, -8.125),  # 4 km away: ambiguous
+                _landmark("Parque Víctor Raúl Haya de la Torre", -79.01, -8.10),
+            ]
+        }
+    )
+    keys = [
+        ("130101", zone_key(z)) for z in ("INGENIERIA II", "LOS PINOS", "VICTOR RAUL HAYA DE LA TO")
+    ]
+    assert infer_zones_from_landmarks(index, keys, landmarks) == 2
+    assert locate(index, "130101", "", zone_key("INGENIERIA II")).lng == pytest.approx(
+        -79.03, abs=1e-3
+    )
+    assert locate(index, "130101", "", zone_key("LOS PINOS")).level == "sin_ubicar"
+    assert (
+        locate(index, "130101", "", zone_key("VICTOR RAUL HAYA DE LA TO")).level == "urbanizacion"
+    )
+
+
+def test_street_written_by_surname_only(index):
+    streets = {
+        "elements": [
+            *STREETS["elements"],
+            _way("Jirón Luis José de Orbegoso", [(-79.025, -8.10), (-79.025, -8.104)]),
+        ]
+    }
+    town = build_index(DISTRICTS, streets, AREAS, SHOPS)
+    assert town.street("130101", street_key("ORBEGOSO"))
+    assert not town.street("130101", street_key("ORBEGOSO"), by_surname=False)
+    assert not town.street("130101", street_key("JOSE"))  # not the end of the name
+
+
+def test_zone_with_a_typo_but_not_a_cut_or_another_stage():
+    areas = {
+        "elements": [
+            {"lat": -8.11, "lon": -79.03, "tags": {"name": "Urbanización Vista Alegre"}},
+            {"lat": -8.12, "lon": -79.02, "tags": {"name": "Las Palmeras"}},
+            {"lat": -8.10, "lon": -79.01, "tags": {"name": "El Milagro Etapa 8"}},
+        ]
+    }
+    town = build_index(DISTRICTS, STREETS, areas, SHOPS)
+    assert locate(town, "130101", "", zone_key("VISTA LEGRE")).level == "urbanizacion"
+    assert locate(town, "130101", "", zone_key("LAS PALMERAS DE")).level == "sin_ubicar"
+    assert locate(town, "130101", "", zone_key("LAS PALMERAS DE M")).level == "sin_ubicar"
+    assert locate(town, "130101", "", zone_key("VISTA LEGRE ET. 2")).level == "sin_ubicar"  # stage
+
+
+def test_hand_placed_zones_win(index):
+    assert (
+        add_manual_zones(
+            index,
+            [
+                {"ubigeo": "130101", "zona": "EL SOL", "lat": -8.125, "lng": -79.035},
+                {"ubigeo": "130101", "zona": "SIN PUNTO", "lat": None, "lng": None},
+            ],
+        )
+        == 1
+    )
+    assert locate(index, "130101", "", zone_key("URB. EL SOL")).lng == pytest.approx(
+        -79.035, abs=1e-4
+    )
 
 
 # ── Google locks ────────────────────────────────────────────────────────────
