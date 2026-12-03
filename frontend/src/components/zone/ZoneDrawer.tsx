@@ -1,6 +1,8 @@
 import { DRIVER_LABELS, type Zone, type ZoneDetail } from '../../api'
 import { certaintyLabel } from '../../filters'
+import { useState } from 'react'
 import { formatMargin, formatMinutes, formatNumber } from '../../format'
+import { BusinessesModal } from '../../views/BusinessesModal'
 
 type Props = {
   zone: ZoneDetail
@@ -42,6 +44,7 @@ export function ZoneDrawer(props: Props) {
   const total = drivers.reduce((sum, d) => sum + Math.abs(d.contribution), 0) || 1
   const maxContribution = Math.max(0.01, ...drivers.map((d) => Math.abs(d.contribution)))
   const certainty = certaintyLabel(zone.certainty)
+  const [showBusinesses, setShowBusinesses] = useState(false)
   const others = peers.filter((p) => p.h3 !== zone.h3)
   const marginRank = percentile(zone.annual_margin, others.map((p) => p.annual_margin))
   const gapRank = percentile(zone.gap, others.map((p) => p.gap))
@@ -128,13 +131,17 @@ export function ZoneDrawer(props: Props) {
             <b>{n(zone.population)}</b>
             <em>habitantes (Censo 2025)</em>
           </div>
-          <div className="kpi tint biz">
+          <button
+            className="kpi tint biz kpi-btn"
+            onClick={() => setShowBusinesses(true)}
+            aria-label="Ver el detalle de los negocios formales de la zona"
+          >
             <small>
               <i className="ico" aria-hidden>▣</i>Negocios
             </small>
             <b>{n(zone.businesses)}</b>
-            <em>formales y en OpenStreetMap</em>
-          </div>
+            <em>formales y en OpenStreetMap · <u>Ver detalle</u></em>
+          </button>
         </div>
 
         <section className="block">
@@ -221,6 +228,9 @@ export function ZoneDrawer(props: Props) {
           Comparar con la n.º {compareRank}
         </button>
       </footer>
+      {showBusinesses && (
+        <BusinessesModal h3={zone.h3} zoneName={zone.name} estimate={zone.businesses} onClose={() => setShowBusinesses(false)} />
+      )}
     </aside>
   )
 }

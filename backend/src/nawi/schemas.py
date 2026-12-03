@@ -566,3 +566,28 @@ class ProgressResponse(BaseModel):
     teams: list[Progress]
     branches: list[Progress]
     daily: list[DailyPoint]
+
+
+# ── SUNAT businesses of a zone ──────────────────────────────────────────────
+GeocodeLevel = Literal[
+    "puerta_osm", "calle_urbanizacion", "calle", "urbanizacion", "google_calle", "sin_ubicar"
+]
+
+
+class BusinessOut(BaseModel):
+    ruc: str
+    name: str
+    owner_name: str | None  # only for natural persons (RUC 10)
+    is_natural_person: bool
+    address: str
+    district: str | None
+    geocode_level: GeocodeLevel
+    lat: float | None
+    lng: float | None
+
+
+class BusinessesResponse(BaseModel):
+    h3: str
+    total: int
+    by_level: dict[str, int]
+    businesses: list[BusinessOut]

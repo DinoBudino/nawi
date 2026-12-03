@@ -354,3 +354,25 @@ export type ProgressResponse = {
   branches: Progress[]
   daily: DailyPoint[]
 }
+
+// ── SUNAT businesses of a zone ────────────────────────────────────────────
+export type GeocodeLevel = 'puerta_osm' | 'calle_urbanizacion' | 'calle' | 'urbanizacion' | 'google_calle' | 'sin_ubicar'
+
+export type Business = {
+  ruc: string
+  name: string
+  owner_name: string | null
+  is_natural_person: boolean
+  address: string
+  district: string | null
+  geocode_level: GeocodeLevel
+  lat: number | null
+  lng: number | null
+}
+
+export type BusinessesResponse = {
+  h3: string
+  total: number
+  by_level: Partial<Record<GeocodeLevel, number>>
+  businesses: Business[]
+}

@@ -1,4 +1,5 @@
 import type {
+  BusinessesResponse,
   Activity,
   ActivityIn,
   Assignment,
@@ -116,6 +117,7 @@ export const api = {
     request<Assignment>('/api/assignments', json('POST', body)),
   unassign: (id: number) => request<void>(`/api/assignments/${id}`, { method: 'DELETE' }),
   progress: (period?: string | null) => request<ProgressResponse>(`/api/progress${query({ period })}`),
+  zoneBusinesses: (h3: string) => request<BusinessesResponse>(`/api/zones/${encodeURIComponent(h3)}/businesses`),
   ask: (message: string, context: AssistantContext = {}, signal?: AbortSignal) =>
     request<AssistantResponse>('/api/assistant', {
       method: 'POST',

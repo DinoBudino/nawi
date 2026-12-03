@@ -772,3 +772,28 @@ input.search[type='date'], input.search[type='number'] { min-width: 0; color: va
   .topbar { gap: 10px; padding: 0 12px; }
   .topbar .scope, .topbar .vsep, .user > div { display: none; }
 }
+
+/* ── formal businesses of a zone ─────────────────────────────────────────── */
+.kpi-btn { text-align: left; font: inherit; color: inherit; cursor: pointer; border: 1px solid transparent; }
+.kpi-btn:hover { border-color: var(--brand); }
+.kpi-btn em u { color: var(--brand); text-decoration: none; font-weight: 600; }
+.biz-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; min-height: 0; }
+.biz-side { display: flex; flex-direction: column; gap: 12px; }
+.biz-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.biz-table { max-height: 56vh; overflow: auto; }
+.biz-map { width: 100%; max-width: 260px; background: var(--alt); border-radius: 10px; }
+.biz-map .hex { fill: var(--brand-soft); fill-opacity: 0.35; stroke: var(--brand); stroke-width: 1.5; }
+.biz-map .pt { fill: var(--muted); fill-opacity: 0.75; }
+.biz-map .pt-on { fill: none; stroke: var(--ink); stroke-width: 2; }
+.biz-levels { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.biz-levels li { display: flex; align-items: center; gap: 8px; }
+.biz-levels b { margin-left: auto; font-family: var(--mono); }
+.biz-levels .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.lv-puerta_osm { --lv: #1f9d55; }
+.lv-calle_urbanizacion { --lv: #2b7bb9; }
+.lv-calle { --lv: #6f5bb5; }
+.lv-google_calle { --lv: #c27c0e; }
+.lv-urbanizacion { --lv: #8a8f98; }
+.biz-levels .dot[class*='lv-'], .biz-map .pt[class*='lv-'] { background: var(--lv); fill: var(--lv); }
+.level[class*='lv-'] { background: color-mix(in srgb, var(--lv, var(--muted)) 16%, transparent); color: var(--lv, var(--muted)); }
+@media (max-width: 900px) { .biz-layout { grid-template-columns: minmax(0, 1fr); } }
