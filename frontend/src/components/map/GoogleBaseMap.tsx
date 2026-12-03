@@ -3,9 +3,36 @@ import { GoogleMapsOverlay } from '@deck.gl/google-maps'
 import { APIProvider, ColorScheme, ControlPosition, Map, useMap } from '@vis.gl/react-google-maps'
 import { buildLayers, findZone, type LayerOptions } from './layers'
 import { CENTER, FOCUS_ZOOM, ZOOM } from './config'
+import { CAMERA_MOVE_MS, easeOutCubic, longitudeWithCardOffset, projectGooglePoint, zoneInComfortableView } from './motion'
 import { zoneTooltip } from './tooltip'
 
 type Camera = { center: { lat: number; lng: number }; zoom: number }
+
+/** Google panTo may jump on longer moves; animate center and zoom together. */
+function animateCamera(map: NonNullable<ReturnType<typeof useMap>>, destination: Camera) {
+  const origin = map.getCenter()?.toJSON()
+  const originZoom = map.getZoom()
+  if (!origin || originZoom === undefined) {
+    map.moveCamera(destination)
+    return () => {}
+  }
+  const started = performance.now()
+  let frame = 0
+  const step = (now: number) => {
+    const progress = Math.min(1, (now - started) / CAMERA_MOVE_MS)
+    const t = easeOutCubic(progress)
+    map.moveCamera({
+      center: {
+        lat: origin.lat + (destination.center.lat - origin.lat) * t,
+        lng: origin.lng + (destination.center.lng - origin.lng) * t,
+      },
+      zoom: originZoom + (destination.zoom - originZoom) * t,
+    })
+    if (progress < 1) frame = requestAnimationFrame(step)
+  }
+  frame = requestAnimationFrame(step)
+  return () => cancelAnimationFrame(frame)
+}
 
 /**
  * Zone layers on top of the map. `carried`: the map was recreated for a theme change and
@@ -16,6 +43,7 @@ function DeckOverlay({ carried, ...props }: LayerOptions & { carried: boolean })
   const map = useMap()
   const overlay = useMemo(() => new GoogleMapsOverlay({ interleaved: true, getTooltip: zoneTooltip }), [])
   const { zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, focus } = props
+  const cancelMotion = useRef<(() => void) | null>(null)
   useEffect(() => {
     if (!map) return
     overlay.setMap(map)
@@ -28,20 +56,53 @@ function DeckOverlay({ carried, ...props }: LayerOptions & { carried: boolean })
   }, [overlay, zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark])
 
   const target = findZone(zones, unprofitable, selected)
-  const lastTarget = useRef(carried ? target : undefined)
+  const targetLat = target?.lat
+  const targetLng = target?.lng
+  const lastSelected = useRef(carried ? selected : null)
   useEffect(() => {
-    if (!map || !target || target === lastTarget.current) return
-    lastTarget.current = target
-    map.panTo({ lat: target.lat, lng: target.lng })
-    if ((map.getZoom() ?? 0) < FOCUS_ZOOM) map.setZoom(FOCUS_ZOOM)
-  }, [map, target])
+    if (!selected) {
+      lastSelected.current = null
+      return
+    }
+    if (!map || targetLat === undefined || targetLng === undefined || selected === lastSelected.current) return
+    const hadSelection = lastSelected.current !== null
+    lastSelected.current = selected
+    const currentZoom = map.getZoom() ?? ZOOM
+    const center = map.getCenter()?.toJSON()
+    const { clientWidth, clientHeight } = map.getDiv()
+    if (center && hadSelection) {
+      const point = projectGooglePoint(targetLat, targetLng, center, currentZoom, clientWidth, clientHeight)
+      if (zoneInComfortableView(point.x, point.y, clientWidth, clientHeight)) return
+    }
+    const zoom = hadSelection ? currentZoom : Math.max(currentZoom, FOCUS_ZOOM)
+    cancelMotion.current?.()
+    const cancel = animateCamera(map, {
+      center: { lat: targetLat, lng: longitudeWithCardOffset(targetLng, zoom) },
+      zoom,
+    })
+    cancelMotion.current = cancel
+    return () => {
+      if (cancelMotion.current === cancel) {
+        cancel()
+        cancelMotion.current = null
+      }
+    }
+  }, [map, selected, targetLat, targetLng])
 
   const lastFocus = useRef(carried ? focus : null)
   useEffect(() => {
     if (!map || !focus || focus === lastFocus.current) return
     lastFocus.current = focus
-    map.panTo({ lat: focus.lat, lng: focus.lng })
-    map.setZoom(focus.zoom)
+    cancelMotion.current?.()
+    const cancel = animateCamera(map, { center: { lat: focus.lat, lng: focus.lng }, zoom: focus.zoom })
+    cancelMotion.current = cancel
+    return () => {
+      if (cancelMotion.current === cancel) {
+        cancel()
+        cancelMotion.current = null
+      }
+      if (lastFocus.current === focus) lastFocus.current = null
+    }
   }, [map, focus])
   return null
 }

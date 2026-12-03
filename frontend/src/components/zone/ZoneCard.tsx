@@ -8,19 +8,21 @@ type Props = {
   onCompare: () => void
   onClose: () => void
   onOpenDetail: () => void
+  pending?: boolean
 }
 
-export function ZoneCard({ zone, compareWith, onCompare, onClose, onOpenDetail }: Props) {
+export function ZoneCard({ zone, compareWith, onCompare, onClose, onOpenDetail, pending = false }: Props) {
   const competitors =
     zone.competitors === null ? 's/d' : `${zone.competitors} ${zone.competitors === 1 ? 'punto' : 'puntos'}`
   return (
-    <div className="card pop" role="dialog" aria-label={`Ficha de ${zone.name}`}>
+    <div className="card pop" role="dialog" aria-label={`Ficha de ${zone.name}`} aria-busy={pending || undefined}>
       <div className="between top">
         <div>
           <h3>{zone.name}</h3>
           <div className="small">
             {zone.district} · {formatMinutes(zone.minutes_to_branch)}
           </div>
+          {pending && <div className="zone-loading-hint" role="status">Cargando siguiente zona…</div>}
         </div>
         <button className="close" onClick={onClose} aria-label="Cerrar ficha">
           ✕
@@ -72,13 +74,13 @@ export function ZoneCard({ zone, compareWith, onCompare, onClose, onOpenDetail }
         <span className="why right">Por catálogo: {zone.product_reasons[zone.suggested_products[0]]}</span>
       )}
       <div className="row">
-        <button className="btn primary grow" onClick={onOpenDetail}>
+        <button className="btn primary grow" onClick={onOpenDetail} disabled={pending}>
           Ver ficha completa
         </button>
         <button
           className="btn ghost"
           onClick={onCompare}
-          disabled={!compareWith}
+          disabled={pending || !compareWith}
           title={compareWith ? `Pide al asistente comparar con ${compareWith}` : undefined}
         >
           Comparar

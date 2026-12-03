@@ -1,9 +1,10 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { MapboxOverlay } from '@deck.gl/mapbox'
 import { Map, NavigationControl, useControl, useMap } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { buildLayers, findZone, type LayerOptions } from './layers'
 import { CENTER, FOCUS_ZOOM, OPEN_MAP_STYLE, OPEN_MAP_STYLE_DARK, ZOOM } from './config'
+import { CAMERA_MOVE_MS, ZONE_CARD_OFFSET_PX, easeOutCubic, zoneInComfortableView } from './motion'
 import { zoneTooltip } from './tooltip'
 
 function DeckOverlay(props: LayerOptions) {
@@ -25,14 +26,37 @@ function DeckOverlay(props: LayerOptions) {
 function FocusCamera({ zones, unprofitable, selected, focus }: Pick<LayerOptions, 'zones' | 'unprofitable' | 'selected' | 'focus'>) {
   const { current: map } = useMap()
   const target = findZone(zones, unprofitable, selected)
+  const targetLat = target?.lat
+  const targetLng = target?.lng
+  const lastSelected = useRef<string | null>(null)
   useEffect(() => {
-    if (!map || !target) return
-    // Offset left so the zone is not hidden behind the card on the right.
-    map.flyTo({ center: [target.lng, target.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM), offset: [-120, 0], duration: 900 })
-  }, [map, target])
+    if (!selected) {
+      lastSelected.current = null
+      return
+    }
+    if (!map || targetLat === undefined || targetLng === undefined || lastSelected.current === selected) return
+    const hadSelection = lastSelected.current !== null
+    lastSelected.current = selected
+    const { clientWidth, clientHeight } = map.getContainer()
+    const point = map.project([targetLng, targetLat])
+    const currentZoom = map.getZoom()
+    if (hadSelection && zoneInComfortableView(point.x, point.y, clientWidth, clientHeight)) return
+    // Keep the current scale while moving between selected hexagons.
+    map.easeTo({
+      center: [targetLng, targetLat],
+      zoom: hadSelection ? currentZoom : Math.max(currentZoom, FOCUS_ZOOM),
+      offset: [-ZONE_CARD_OFFSET_PX, 0],
+      duration: CAMERA_MOVE_MS,
+      easing: easeOutCubic,
+      essential: true,
+    })
+    return () => {
+      map.stop()
+    }
+  }, [map, selected, targetLat, targetLng])
   useEffect(() => {
     if (!map || !focus) return
-    map.flyTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, duration: 900 })
+    map.easeTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, duration: CAMERA_MOVE_MS, easing: easeOutCubic, essential: true })
   }, [map, focus])
   return null
 }
