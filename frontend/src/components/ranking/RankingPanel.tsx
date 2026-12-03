@@ -37,16 +37,18 @@ export function RankingPanel({ zones, summary, selected, error, onSelect, onExpo
             <ChevronIcon size={15} />
           </span>
         </button>
-        {open && (
-          <ZoneList
-            zones={zones}
-            summary={summary}
-            selected={selected}
-            error={error}
-            onSelect={onSelect}
-            onOpenTable={() => setTableOpen(true)}
-          />
-        )}
+        <div className="ranking-body" aria-hidden={!open}>
+          <div className="ranking-body-clip">
+            <ZoneList
+              zones={zones}
+              summary={summary}
+              selected={selected}
+              error={error}
+              onSelect={onSelect}
+              onOpenTable={() => setTableOpen(true)}
+            />
+          </div>
+        </div>
       </section>
       {tableOpen && (
         <ZonesTable

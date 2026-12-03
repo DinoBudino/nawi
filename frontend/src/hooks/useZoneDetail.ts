@@ -25,9 +25,9 @@ export function useZoneDetail(
     }
   }, [h3, inclusionWeight, branch, key])
 
-  if (!h3) return { zone: null, error: '', loading: false }
+  if (!h3) return { zone: null, previousZone: null, error: '', loading: false }
   const fresh = settled.key === key
   // While the next zone loads, keep the previous card only if it is the same zone.
   const zone = fresh || settled.zone?.h3 === h3 ? settled.zone : null
-  return { zone, error: fresh ? settled.error : '', loading: !fresh }
+  return { zone, previousZone: !fresh && !zone ? settled.zone : null, error: fresh ? settled.error : '', loading: !fresh }
 }

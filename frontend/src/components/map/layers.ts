@@ -34,7 +34,7 @@ const INCLUSION_LINE_DARK: Rgb = [110, 196, 205]
 const HOUSE_ICONS = Object.fromEntries(
   (Object.keys(BRANCH_ROLES) as BranchRole[]).map((role) => [
     role,
-    { url: houseIconUrl(BRANCH_ROLES[role].color), width: 96, height: 96, anchorY: 48 },
+    { url: houseIconUrl(BRANCH_ROLES[role].color), width: 96, height: 112, anchorY: 108 },
   ]),
 ) as Record<BranchRole, { url: string; width: number; height: number; anchorY: number }>
 
@@ -143,7 +143,7 @@ export function buildLayers({
       data: branches,
       getPosition: (b) => [b.lng, b.lat],
       getIcon: (b) => HOUSE_ICONS[branchRole(b)],
-      getSize: (b) => (b.is_pilot ? 34 : 26),
+      getSize: (b) => (b.is_pilot ? 38 : 32),
       sizeUnits: 'pixels',
       pickable: true,
     }),

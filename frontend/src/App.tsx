@@ -132,7 +132,9 @@ export default function App({
     () => downloadText('nawi-zonas-priorizadas.csv', zonesToCsv(zones, synthetic)),
     [zones, synthetic],
   )
-  const { zone: detail } = useZoneDetail(selected, inclusionWeight, branch, catalogVersion)
+  const { zone: detail, previousZone, loading: detailLoading } = useZoneDetail(selected, inclusionWeight, branch, catalogVersion)
+  const visibleZone = detail ?? previousZone
+  const zonePending = detailLoading || (visibleZone !== null && visibleZone.h3 !== selected)
   const compareWith = detail ? compareTarget(detail, zones) : null
   const compare = useCallback(() => {
     if (!detail || !compareWith) return
@@ -277,32 +279,35 @@ export default function App({
         >
           <Legends metric={metric} branches={branches} unprofitable={unprofitable} />
           {assistantBusy && <div className="toast">◌ El asistente está consultando el mapa…</div>}
-          {detail && !drawerOpen && (
-            <ZoneCard
-              zone={detail}
-              compareWith={compareWith?.name ?? null}
-              onCompare={compare}
-              onClose={closeZone}
-              onOpenDetail={() => setDrawerOpen(true)}
-              action={zoneAction ? { label: zoneAction.label, run: () => zoneAction.run(detail.h3) } : null}
-            />
-          )}
-          {detail && drawerOpen && (
+          {visibleZone && (drawerOpen ? (
             <ZoneDrawer
-              zone={detail}
-              rank={zones.findIndex((z) => z.h3 === detail.h3) + 1 || null}
+              key={visibleZone.h3}
+              zone={visibleZone}
+              rank={zones.findIndex((z) => z.h3 === visibleZone.h3) + 1 || null}
               peers={zones}
               synthetic={synthetic}
-              compareWith={compareWith?.name ?? null}
+              compareWith={zonePending ? null : compareWith?.name ?? null}
               compareRank={compareWith ? zones.indexOf(compareWith) + 1 : 1}
               onCompare={compare}
               onDownload={() =>
-                void openFichas([detail.h3], async () => detail, { title: `Ficha · ${detail.name}` })
+                void openFichas([visibleZone.h3], async () => visibleZone, { title: `Ficha · ${visibleZone.name}` })
               }
               onBack={() => setDrawerOpen(false)}
               onOpenCatalog={() => setCatalogOpen(true)}
+              pending={zonePending}
             />
-          )}
+          ) : (
+            <ZoneCard
+              key={visibleZone.h3}
+              zone={visibleZone}
+              compareWith={zonePending ? null : compareWith?.name ?? null}
+              onCompare={compare}
+              onClose={closeZone}
+              onOpenDetail={() => setDrawerOpen(true)}
+              pending={zonePending}
+              action={zoneAction ? { label: zoneAction.label, run: () => zoneAction.run(visibleZone.h3) } : null}
+            />
+          ))}
         </MapView>
         {!chatOpen && (
           <button className="chat-handle" onClick={toggleChat} title="Mostrar el asistente" aria-label="Mostrar el asistente">
@@ -311,23 +316,25 @@ export default function App({
           </button>
         )}
       </div>
-      <AssistantPanel
-        context={{
-          branch,
-          inclusion_weight: inclusionWeight,
-          max_minutes: maxMinutes,
-          layer: metric,
-          selected_zone: selected,
-        }}
-        zones={zones}
-        selectedZone={detail}
-        request={assistantRequest}
-        onActions={applyActions}
-        onSelectZone={openZone}
-        onBusyChange={setAssistantBusy}
-        open={chatOpen}
-        onClose={toggleChat}
-      />
+      <div className="assistant-slot">
+        <AssistantPanel
+          context={{
+            branch,
+            inclusion_weight: inclusionWeight,
+            max_minutes: maxMinutes,
+            layer: metric,
+            selected_zone: selected,
+          }}
+          zones={zones}
+          selectedZone={detail}
+          request={assistantRequest}
+          onActions={applyActions}
+          onSelectZone={openZone}
+          onBusyChange={setAssistantBusy}
+          open={chatOpen}
+          onClose={toggleChat}
+        />
+      </div>
     </div>
   )
 }

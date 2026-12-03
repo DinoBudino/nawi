@@ -147,7 +147,7 @@ export function AssistantPanel({
   }
 
   return (
-    <aside className={`assistant-panel ${open ? '' : 'closed'}`} aria-label="Asistente Ñawi" aria-hidden={!open}>
+    <aside className={`assistant-panel ${open ? '' : 'closed'}`} aria-label="Asistente Ñawi" aria-hidden={!open} inert={!open}>
       <header>
         <span className="live" aria-hidden />
         <b>Asistente Ñawi</b>
