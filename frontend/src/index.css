@@ -656,11 +656,6 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .combo-opt.on .small { color: inherit; opacity: 0.8; }
 .combo-empty { margin: 0; padding: 10px; }
 
-@media (prefers-reduced-motion: reduce) {
-  .popover.popover-open, .popover.popover-closing { animation-duration: 1ms; }
-  .popover-wrap > .btn .icon:last-child { transition-duration: 1ms; }
-}
-
 /* Top row over the map: ranking and search on the left, summary on the right. The row leaves the
    legend's room at the bottom and lets clicks through to the map between its cards. */
 .map-top { position: absolute; left: 16px; right: 16px; top: 16px; bottom: 236px; z-index: 2; display: flex; align-items: flex-start; gap: 12px; pointer-events: none; }
