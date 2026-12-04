@@ -167,3 +167,11 @@ export const CalendarIcon = icon(
 export const PhoneIcon = icon(
   <path d="M6.6 4h2.7l1.4 3.8-1.9 1.3a10.4 10.4 0 0 0 5.1 5.1l1.3-1.9 3.8 1.4v2.7a1.8 1.8 0 0 1-1.9 1.8A14.6 14.6 0 0 1 4.8 5.9 1.8 1.8 0 0 1 6.6 4Z" />,
 )
+// EXPERIMENT: grouping of zones (components/map/groups.ts)
+export const GroupIcon = icon(
+  <>
+    <path d="M7 3.5 11 6v4.5L7 13l-4-2.5V6Z" />
+    <path d="M17 3.5 21 6v4.5L17 13l-4-2.5V6Z" />
+    <path d="M12 11.5l4 2.5v4.5L12 21l-4-2.5V14Z" />
+  </>,
+)

@@ -43,11 +43,11 @@ function animateCamera(map: NonNullable<ReturnType<typeof useMap>>, destination:
 function DeckOverlay({ carried, ...props }: LayerOptions & { carried: boolean }) {
   const map = useMap()
   const overlay = useMemo(() => new GoogleMapsOverlay({ interleaved: true, getTooltip: zoneTooltip }), [])
-  const { zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, focus } = props
+  const { zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, grouping, hoveredCell, onHoverCell, focus } = props
   const cancelMotion = useRef<(() => void) | null>(null)
   const layers = useMemo(
-    () => buildLayers({ zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark }),
-    [zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark],
+    () => buildLayers({ zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, grouping, hoveredCell, onHoverCell }),
+    [zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, grouping, hoveredCell, onHoverCell],
   )
   useEffect(() => {
     if (!map) return

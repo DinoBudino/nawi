@@ -60,6 +60,9 @@ class ZoneRecord(BaseModel):
     outline: list[tuple[float, float]] | None = None
     # Minutes to every branch, so distances follow the user's branch. Not sent to clients.
     minutes_by_branch: dict[str, float] | None = Field(None, exclude=True)
+    # EXPERIMENT: also in the list, so the map can add them up by sector or district.
+    population: int | None = None
+    businesses: int | None = None
 
 
 class ZoneExtras(BaseModel):

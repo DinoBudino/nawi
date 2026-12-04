@@ -207,9 +207,9 @@ portfolio`, hay tres perfiles de prueba; la contraseña de todos es `DEMO_PASSWO
 
 | Usuario | Perfil | Ve |
 |---|---|---|
-| `asesor.institucional1` | Asesor de negocios (Sede Institucional) | Mi cartera, Mi avance, Mis zonas, Potenciales |
-| `lider.institucional` | Líder administrador | Mapa (asigna zonas), Asignaciones, Avance del equipo, Potenciales, Cartera |
-| `jefe.zonal` | Jefe zonal (7 tiendas de la sede 2) | Mapa, Avance por tienda, Potenciales, Cartera, Asignaciones |
+| `asesor.institucional1` | Asesor de negocios (Sede Institucional) | Mi cartera, Mi avance, Mis zonas |
+| `lider.institucional` | Líder administrador | Mapa (asigna zonas, agrupa por sector o distrito), Gestión de asesores, Avance del equipo, Cartera, Criterios |
+| `jefe.zonal` | Jefe zonal (7 tiendas de la sede 2) | Mapa (agrupa por sector o distrito), Avance por tienda, Potenciales, Criterios |
 
 Hay más asesores (`asesor.institucional2`…`6`, dos por tienda) y un líder por tienda (`lider.larco`,
 `lider.hermelinda`, `lider.peru`, `lider.esperanza`, `lider.capricornio`, `lider.milagro`).

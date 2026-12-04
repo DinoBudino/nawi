@@ -37,6 +37,9 @@ export type Zone = {
   priority: number
   certainty: number
   economic_activity: number | null
+  // EXPERIMENT: summed by sector or district on the map
+  population?: number | null
+  businesses?: number | null
 }
 
 export type ZoneDetail = Zone & {

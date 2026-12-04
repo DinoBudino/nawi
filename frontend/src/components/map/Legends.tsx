@@ -14,11 +14,17 @@ import {
 import { COLOR_SCALE, INCLUSION_LINE, SATURATED_FILL } from './layers'
 import { METRICS, type MapMetric } from './metrics'
 
-type Props = { metric: MapMetric; branches: Branch[]; unprofitable?: UnprofitableZone[] }
+type Props = {
+  metric: MapMetric
+  branches: Branch[]
+  unprofitable?: UnprofitableZone[]
+  /** EXPERIMENT: with a grouping on, the colours are each group's total gap. */
+  grouped?: boolean
+}
 
 /** Map legends, always visible: the colour scale of the current layer and the branches. */
-export function Legends({ metric, branches, unprofitable = [] }: Props) {
-  const title = METRICS.find((m) => m.id === metric)?.legend
+export function Legends({ metric, branches, unprofitable = [], grouped = false }: Props) {
+  const title = grouped ? 'Brecha total del grupo' : METRICS.find((m) => m.id === metric)?.legend
   // Only list the branch roles present on the map.
   const roles = (Object.keys(BRANCH_ROLES) as BranchRole[]).filter((role) =>
     branches.some((b) => branchRole(b) === role),
@@ -33,8 +39,8 @@ export function Legends({ metric, branches, unprofitable = [] }: Props) {
           ))}
         </div>
         <div className="between small">
-          <span>baja</span>
-          <span>alta</span>
+          <span>{grouped ? 'menor' : 'baja'}</span>
+          <span>{grouped ? 'mayor' : 'alta'}</span>
         </div>
       </div>
       {unprofitable.length > 0 && (

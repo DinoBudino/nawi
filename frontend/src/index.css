@@ -1073,3 +1073,12 @@ input.search[type='date'], input.search[type='number'] { min-width: 0; color: va
 .range-pair { display: flex; flex-direction: column; gap: 8px; }
 .range-pair .travel-num { justify-content: space-between; }
 .range-pair .travel-num input { width: 190px; }
+
+/* EXPERIMENT: group outlines over the hexagons (components/map/groups.ts) */
+.group-tip { border-collapse: collapse; margin: 6px 0 4px; }
+.group-tip td { padding: 1px 0; }
+.group-tip td + td { padding-left: 14px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.group-tip-kind { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; margin-bottom: 2px; }
+.group-tip-hint { display: block; font-size: 11px; opacity: 0.7; }
+.group-tip-cell { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.15); font-size: 11px; }
+.group-tip-cell b { display: inline; font-size: 11px; }
