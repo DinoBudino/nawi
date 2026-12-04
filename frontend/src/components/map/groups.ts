@@ -1,5 +1,6 @@
 // Aggregated sector and district fills over the hexagons, with their sums on hover.
 import type { PickingInfo } from '@deck.gl/core'
+import { CollisionFilterExtension, type CollisionFilterExtensionProps } from '@deck.gl/extensions'
 import { PolygonLayer, TextLayer } from '@deck.gl/layers'
 import { cellsToMultiPolygon } from 'h3-js'
 import type { UnprofitableZone, Zone } from '../../api'
@@ -129,7 +130,6 @@ export function groupLayers({
     return [...colorOfGroup(g), g === hovered?.group ? 165 : 85]
   }
   const ink: Rgba = dark ? [236, 231, 223, 235] : [34, 57, 92, 235]
-  const halo: Rgba = dark ? [18, 17, 16, 170] : [255, 255, 255, 220]
   return [
     // One colour per group over the faded hexagons.
     new PolygonLayer<{ group: ZoneGroup; polygon: [number, number][][] }>({
@@ -155,24 +155,31 @@ export function groupLayers({
         if (object) onSelect((object as Cell).zone.h3)
       },
     }),
-    new TextLayer<ZoneGroup>({
+    new TextLayer<ZoneGroup, CollisionFilterExtensionProps<ZoneGroup>>({
       id: 'group-labels',
-      // A one-hexagon sector already reads as its hexagon: label only real groups.
-      data: groups.filter((g) => g.kind === 'district' || g.sums.zones > 1),
+      data: groups,
       getPosition: (g) => g.center,
-      getText: (g) => g.name.toUpperCase(),
-      getSize: (g) => (g.kind === 'district' ? 60 : 34),
-      sizeUnits: 'meters',
-      sizeMinPixels: 9,
-      sizeMaxPixels: 15,
+      getText: (g) => g.name,
+      getSize: (g) => (g.kind === 'district' ? 14 : 12),
+      sizeUnits: 'pixels',
+      maxWidth: 13,
+      wordBreak: 'break-word',
+      lineHeight: 1.15,
       getColor: ink,
+      background: true,
+      getBackgroundColor: dark ? [30, 32, 38, 238] : [255, 255, 255, 238],
+      getBorderColor: dark ? [115, 120, 130, 180] : [210, 212, 216, 190],
+      getBorderWidth: 1,
+      backgroundBorderRadius: 5,
+      backgroundPadding: [6, 4],
       fontFamily: 'Archivo, system-ui, sans-serif',
-      fontWeight: 700,
+      fontWeight: 600,
       characterSet: 'auto',
       fontSettings: { sdf: true },
-      outlineWidth: 3,
-      outlineColor: halo,
-      updateTriggers: { getColor: [dark], outlineColor: [dark] },
+      getCollisionPriority: (g) => g.sums.zones,
+      collisionGroup: 'group-labels',
+      extensions: [new CollisionFilterExtension()],
+      updateTriggers: { getColor: [dark], getBackgroundColor: [dark], getBorderColor: [dark] },
     }),
   ]
 }
