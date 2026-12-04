@@ -121,8 +121,8 @@ export function ZoneDrawer(props: Props) {
             <i className="gap" style={{ width: `${100 - servedShare}%` }} />
           </div>
           <div className="stack-legend">
-            <span title="Crédito de todo el sistema repartido por población y cercanía; no es la cartera de la Caja">
-              <i className="served" /> {formatNumber(zone.served)} ya tienen crédito (estimado)
+            <span title="Dato público, no sintético: el microcrédito por habitante de Trujillo (SBS) repartido por población y cercanía a bancos y cajeros. Es crédito de todas las entidades, no la cartera de la Caja.">
+              <i className="served" /> {formatNumber(zone.served)} ya tienen crédito en el sistema (estimado con datos SBS)
             </span>
             <span>
               <i className="gap" /> <b>{formatNumber(zone.gap)}</b> por captar
@@ -262,6 +262,7 @@ export function ZoneDrawer(props: Props) {
       {showBusinesses && (
         <BusinessesModal
           h3={zone.h3}
+          outline={zone.outline}
           zoneName={zone.name}
           estimate={zone.businesses}
           preloaded={placed ?? undefined}

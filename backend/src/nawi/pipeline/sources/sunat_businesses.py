@@ -18,13 +18,17 @@ from pathlib import Path
 import pandas as pd
 
 from nawi.geocode.addresses import (
+    Located,
     add_manual_zones,
     build_index,
+    business_key,
+    fuzzy_doors,
     infer_zones,
     infer_zones_from_landmarks,
     landmark_points,
     locate,
     street_key,
+    to_lnglat,
     zone_key,
 )
 from nawi.pipeline.base import PipelineContext, Source, StepResult
@@ -134,6 +138,18 @@ def locate_registry(registry: pd.DataFrame, raw_dir: Path) -> pd.DataFrame:
         locate(index, u, s, z, n)
         for u, s, z, n in df[["ubigeo", "street_key", "zone_key", "name"]].itertuples(index=False)
     ]
+    approximate = {"calle_urbanizacion", "calle", "urbanizacion"}
+    doors = fuzzy_doors(
+        index,
+        [
+            (business_key(n), *((p.lng, p.lat) if p.level in approximate else (None, None)))
+            for n, p in zip(df["name"], located, strict=True)
+        ],
+    )
+    for i, door in doors.items():
+        lng, lat = to_lnglat(door.x, door.y)
+        located[i] = Located("puerta_osm", round(lng, 6), round(lat, 6))
+    log.info("negocios en la puerta de una tienda OSM con nombre parecido: %d", len(doors))
     df["address"] = [written_address(r) for _, r in df.iterrows()]
     df["geocode_level"] = [p.level for p in located]
     df["lat"] = [p.lat for p in located]

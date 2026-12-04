@@ -1,5 +1,6 @@
 import type {
   BusinessesResponse,
+  UnplacedBusinessesResponse,
   FieldBusiness,
   FieldBusinessIn,
   Activity,
@@ -120,6 +121,8 @@ export const api = {
   unassign: (id: number) => request<void>(`/api/assignments/${id}`, { method: 'DELETE' }),
   progress: (period?: string | null) => request<ProgressResponse>(`/api/progress${query({ period })}`),
   zoneBusinesses: (h3: string) => request<BusinessesResponse>(`/api/zones/${encodeURIComponent(h3)}/businesses`),
+  unplacedBusinesses: (h3: string) =>
+    request<UnplacedBusinessesResponse>(`/api/zones/${encodeURIComponent(h3)}/unplaced-businesses`),
   recordFieldBusiness: (h3: string, body: FieldBusinessIn) =>
     request<FieldBusiness>(`/api/zones/${encodeURIComponent(h3)}/field-businesses`, json('POST', body)),
   deleteFieldBusiness: (id: number) => request<void>(`/api/zones/field-businesses/${id}`, { method: 'DELETE' }),

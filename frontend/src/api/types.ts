@@ -32,6 +32,8 @@ export type Zone = {
   growth_score: number
   inclusion_score: number
   territory?: string | null
+  /** (lng, lat) of a coastal zone clipped at the shore; absent for inland zones (plain hexagon). */
+  outline?: [number, number][] | null
   priority: number
   certainty: number
 }
@@ -377,6 +379,15 @@ export type BusinessesResponse = {
   by_level: Partial<Record<GeocodeLevel, number>>
   businesses: Business[]
   field: FieldBusiness[]
+  district: string | null
+  /** Businesses of the district whose address could not be placed: they may be in this zone. */
+  unplaced_in_district: number
+}
+
+export type UnplacedBusinessesResponse = {
+  district: string | null
+  total: number
+  businesses: Business[]
 }
 
 /** A business an advisor found in the field: informal (no RUC) or a formal one's owner. */

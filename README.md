@@ -216,7 +216,12 @@ El backend aplica los mismos permisos que la interfaz (403 o 404 fuera del alcan
 activos de la SUNAT ubicados en la zona, con dirección, dueño (solo personas naturales, RUC 10),
 un minimapa y descarga CSV. La ubicación sale de la dirección escrita cruzada con calles,
 urbanizaciones y lugares con nombre (colegios, mercados, parques) de OpenStreetMap: ≈ 86,3 % de
-35 890 negocios ubicados, sin costo.
+35 890 negocios ubicados, sin costo. 94 quedan en la puerta exacta porque su nombre coincide con
+un negocio de OpenStreetMap a menos de 300 m: igual, o una forma corta con una palabra poco común
+en el padrón («GRUPO OTIPLAST E.I.R.L.» ~ «Otiplast»; un apellido o «ferretería» no bastan).
+
+- **Negocios sin ubicar.** La ficha dice cuántos negocios del distrito no se pudieron ubicar
+  (pueden estar en esa zona o en otra del distrito) y «Ver lista» los muestra con buscador y CSV.
 
 - **Urbanizaciones que faltan.** `backend/src/nawi/geocode/urbanizaciones_manual.csv` lista las 100
   urbanizaciones sin ubicar con más negocios (≈ 1 270 negocios). Basta llenar `lat`, `lng` y

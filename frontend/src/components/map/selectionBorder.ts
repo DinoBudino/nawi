@@ -1,17 +1,20 @@
 import { PathLayer } from '@deck.gl/layers'
-import { cellToBoundary } from 'h3-js'
 
 const LAP_MS = 2800
 const FRAME_MS = 1000 / 24
 
-/** A short highlight travels around the selected H3 cell without rebuilding the other map layers. */
-export function animateSelectionBorder(h3: string, dark: boolean, draw: (layer: PathLayer<{ path: [number, number][] }>) => void) {
-  const ring = cellToBoundary(h3, true)
+/** A short highlight travels around the selected zone's outline without rebuilding the other map layers. */
+export function animateSelectionBorder(
+  ring: [number, number][],
+  dark: boolean,
+  draw: (layer: PathLayer<{ path: [number, number][] }>) => void,
+) {
+  const corner = (i: number) => ring[((i % ring.length) + ring.length) % ring.length] // never negative
   const pointAt = (position: number): [number, number] => {
     const index = Math.floor(position)
     const fraction = position - index
-    const from = ring[index % ring.length]
-    const to = ring[(index + 1) % ring.length]
+    const from = corner(index)
+    const to = corner(index + 1)
     return [from[0] + (to[0] - from[0]) * fraction, from[1] + (to[1] - from[1]) * fraction]
   }
   const started = performance.now()
@@ -20,7 +23,9 @@ export function animateSelectionBorder(h3: string, dark: boolean, draw: (layer: 
 
   const tick = (now: number) => {
     if (now - lastDraw >= FRAME_MS) {
-      const start = (((now - started) % LAP_MS) / LAP_MS) * ring.length
+      // A frame's timestamp is when the frame began, which can be just before `started`.
+      const elapsed = Math.max(0, now - started)
+      const start = ((elapsed % LAP_MS) / LAP_MS) * ring.length
       const end = start + 0.85
       const path = [pointAt(start)]
       for (let edge = Math.floor(start) + 1; edge < end; edge++) path.push(pointAt(edge))

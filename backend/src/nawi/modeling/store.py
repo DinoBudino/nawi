@@ -8,6 +8,7 @@ import geopandas as gpd
 import h3
 import pandas as pd
 from geoalchemy2.shape import from_shape
+from shapely.geometry import Polygon
 from sqlalchemy import Engine, delete, insert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -52,6 +53,20 @@ def _num(value: Any) -> float | None:
     return None if pd.isna(value) else float(value)
 
 
+def _outline(cell: Any) -> list[list[float]] | None:
+    """The coastal outline as plain lists (a parquet round trip turns it into numpy arrays)."""
+    outline = getattr(cell, "outline", None)
+    if outline is None or (isinstance(outline, float) and pd.isna(outline)) or len(outline) == 0:
+        return None
+    return [[float(x), float(y)] for x, y in outline]
+
+
+def _shape(cell: Any) -> Polygon:
+    """The hexagon, clipped at the coast when the pipeline computed a land outline."""
+    outline = _outline(cell)
+    return Polygon(outline) if outline else to_polygon(cell.h3)
+
+
 def write_cells(engine: Engine, cells: pd.DataFrame, names: pd.Series | None = None) -> None:
     """Upsert the cells (geometry, district, name) and their features."""
     cell_rows = [
@@ -60,7 +75,7 @@ def write_cells(engine: Engine, cells: pd.DataFrame, names: pd.Series | None = N
             "resolution": h3.get_resolution(c.h3),
             "district": str(c.district).title(),
             "name": None if names is None else names.get(i),
-            "geom": from_shape(to_polygon(c.h3), srid=4326),
+            "geom": from_shape(_shape(c), srid=4326),
             "centroid": from_shape(to_centroid(c.h3), srid=4326),
         }
         for i, c in cells.iterrows()
@@ -94,6 +109,9 @@ def write_cells(engine: Engine, cells: pd.DataFrame, names: pd.Series | None = N
                 "nearest_branch": c.nearest_branch,
                 "minutes_by_branch": getattr(c, "minutes_by_branch", None),
                 "ubigeo": c.ubigeo,
+                "land_share": round(float(getattr(c, "land_share", 1.0)), 3),
+                # (lng, lat) of the cell clipped at the coast; absent for inland cells.
+                "outline": _outline(c),
             },
         }
         for c in cells.itertuples()

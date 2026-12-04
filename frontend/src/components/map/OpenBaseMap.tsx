@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { MapboxOverlay } from '@deck.gl/mapbox'
 import { Map, NavigationControl, useControl, useMap } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { buildLayers, findZone, type LayerOptions } from './layers'
+import { buildLayers, findZone, zoneRing, type LayerOptions } from './layers'
 import { CENTER, FOCUS_ZOOM, OPEN_MAP_STYLE, OPEN_MAP_STYLE_DARK, ZOOM } from './config'
 import { CAMERA_MOVE_MS, ZONE_CARD_OFFSET_PX, easeOutCubic, zoneInComfortableView } from './motion'
 import { animateSelectionBorder } from './selectionBorder'
@@ -18,11 +18,12 @@ function DeckOverlay(props: LayerOptions) {
     [zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark],
   )
   useEffect(() => {
-    if (!findZone(zones, unprofitable, selected) || !selected) {
+    const zone = findZone(zones, unprofitable, selected)
+    if (!zone) {
       overlay.setProps({ layers })
       return
     }
-    return animateSelectionBorder(selected, Boolean(dark), (border) => overlay.setProps({ layers: [...layers, border] }))
+    return animateSelectionBorder(zoneRing(zone), Boolean(dark), (border) => overlay.setProps({ layers: [...layers, border] }))
   }, [overlay, layers, zones, unprofitable, selected, dark])
   return null
 }

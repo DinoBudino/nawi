@@ -9,6 +9,7 @@ from nawi.schemas import (
     BusinessesResponse,
     FieldBusinessIn,
     FieldBusinessOut,
+    UnplacedBusinessesResponse,
     ZoneDetailResponse,
     ZoneFilters,
     ZonesResponse,
@@ -83,6 +84,23 @@ def zone_businesses(
             "﻿" + business_service.to_csv(data),
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="negocios-{h3}.csv"'},
+        )
+    return data
+
+
+@router.get("/{h3}/unplaced-businesses", response_model=UnplacedBusinessesResponse)
+def unplaced_businesses(
+    h3: H3_CELL,
+    db: DbDep,
+    format: Annotated[Literal["json", "csv"], Query()] = "json",
+):
+    """Businesses of the zone's district whose address could not be placed on the map."""
+    data = business_service.district_unplaced(db, h3)
+    if format == "csv":
+        return Response(
+            "﻿" + business_service.unplaced_to_csv(data),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="sin-ubicar-{h3}.csv"'},
         )
     return data
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { GoogleMapsOverlay } from '@deck.gl/google-maps'
 import { APIProvider, ColorScheme, ControlPosition, Map, useMap } from '@vis.gl/react-google-maps'
-import { buildLayers, findZone, type LayerOptions } from './layers'
+import { buildLayers, findZone, zoneRing, type LayerOptions } from './layers'
 import { CENTER, FOCUS_ZOOM, ZOOM } from './config'
 import { CAMERA_MOVE_MS, easeOutCubic, longitudeWithCardOffset, projectGooglePoint, zoneInComfortableView } from './motion'
 import { animateSelectionBorder } from './selectionBorder'
@@ -55,11 +55,12 @@ function DeckOverlay({ carried, ...props }: LayerOptions & { carried: boolean })
     return () => overlay.setMap(null)
   }, [map, overlay])
   useEffect(() => {
-    if (!findZone(zones, unprofitable, selected) || !selected) {
+    const zone = findZone(zones, unprofitable, selected)
+    if (!zone) {
       overlay.setProps({ layers })
       return
     }
-    return animateSelectionBorder(selected, Boolean(dark), (border) => overlay.setProps({ layers: [...layers, border] }))
+    return animateSelectionBorder(zoneRing(zone), Boolean(dark), (border) => overlay.setProps({ layers: [...layers, border] }))
   }, [overlay, layers, zones, unprofitable, selected, dark])
 
   const target = findZone(zones, unprofitable, selected)

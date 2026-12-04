@@ -55,6 +55,9 @@ class ZoneRecord(BaseModel):
     growth_score: float = Field(ge=0, le=1)
     inclusion_score: float = Field(ge=0, le=1)
     territory: str | None = None  # nearest Caja Trujillo branch, i.e. whose territory it is
+    # (lng, lat) of a coastal cell clipped at the shore, to draw it without the sea; None
+    # for inland cells, drawn as their plain hexagon.
+    outline: list[tuple[float, float]] | None = None
     # Minutes to every branch, so distances follow the user's branch. Not sent to clients.
     minutes_by_branch: dict[str, float] | None = Field(None, exclude=True)
 
@@ -617,3 +620,13 @@ class BusinessesResponse(BaseModel):
     by_level: dict[str, int]
     businesses: list[BusinessOut]
     field: list[FieldBusinessOut] = []  # found by advisors in the field
+    district: str | None = None
+    unplaced_in_district: int = 0  # businesses of the district that could not be placed
+
+
+class UnplacedBusinessesResponse(BaseModel):
+    """Businesses of a zone's district whose written address could not be placed."""
+
+    district: str | None
+    total: int
+    businesses: list[BusinessOut]

@@ -811,12 +811,15 @@ input.search[type='date'], input.search[type='number'] { min-width: 0; color: va
 .biz-side { display: flex; flex-direction: column; gap: 12px; }
 .biz-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .biz-table { max-height: 56vh; overflow: auto; }
-.biz-map { width: 100%; max-width: 260px; background: var(--alt); border-radius: 10px; }
+.biz-map { width: 100%; height: 260px; background: var(--alt); border-radius: 10px; overflow: hidden; }
 .biz-map .hex { fill: var(--brand-soft); fill-opacity: 0.35; stroke: var(--brand); stroke-width: 1.5; }
 .biz-map .pt { fill: var(--muted); fill-opacity: 0.75; }
 .biz-map .pt-on { fill: none; stroke: var(--ink); stroke-width: 2; }
 .biz-levels { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-.biz-levels li { display: flex; align-items: center; gap: 8px; }
+.biz-levels li { display: flex; align-items: flex-start; gap: 8px; }
+.biz-levels li span { display: flex; flex-direction: column; }
+.biz-levels li small { color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+.biz-levels .dot { flex: none; margin-top: 4px; }
 .biz-levels b { margin-left: auto; font-family: var(--mono); }
 .biz-levels .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
 .lv-puerta_osm { --lv: #1f9d55; }

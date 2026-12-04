@@ -1,4 +1,3 @@
-import { H3HexagonLayer } from '@deck.gl/geo-layers'
 import { PathStyleExtension, type PathStyleExtensionProps } from '@deck.gl/extensions'
 import { IconLayer, PathLayer, PolygonLayer, TextLayer } from '@deck.gl/layers'
 import { cellToBoundary } from 'h3-js'
@@ -44,6 +43,11 @@ function scaleColor(value: number): Rgba {
 }
 
 /** The zone with this H3 cell among the ranked and the non-profitable ones (both can be selected). */
+/** A zone's outline as (lng, lat): clipped at the coast when it reaches the sea. */
+export function zoneRing(zone: Pick<Zone, 'h3' | 'outline'>): [number, number][] {
+  return zone.outline?.length ? zone.outline : (cellToBoundary(zone.h3, true) as [number, number][])
+}
+
 export function findZone(zones: Zone[], unprofitable: UnprofitableZone[] | undefined, h3: string | null) {
   if (!h3) return undefined
   return zones.find((z) => z.h3 === h3) ?? unprofitable?.find((z) => z.h3 === h3)
@@ -87,7 +91,7 @@ export function buildLayers({
     new PolygonLayer<UnprofitableZone>({
       id: 'unprofitable',
       data: unprofitable,
-      getPolygon: (z) => cellToBoundary(z.h3, true),
+      getPolygon: (z) => zoneRing(z),
       getFillColor: (z) => (z.reason === 'saturated' ? [...saturatedFill, 120] : [...inclusionLine, 8]),
       // Inclusion candidates get their edge from the dashed layer below.
       getLineColor: (z) =>
@@ -108,7 +112,7 @@ export function buildLayers({
       id: 'unprofitable-edge',
       data: unprofitable.filter((z) => z.reason === 'inclusion' && z.h3 !== selected),
       getPath: (z) => {
-        const ring = cellToBoundary(z.h3, true)
+        const ring = zoneRing(z)
         return [...ring, ring[0]]
       },
       getColor: [...inclusionLine, 230],
@@ -119,15 +123,14 @@ export function buildLayers({
       extensions: [new PathStyleExtension({ dash: true })],
       updateTriggers: { getColor: [dark] },
     }),
-    new H3HexagonLayer<Zone>({
+    new PolygonLayer<Zone>({
       id: 'zones',
       data: zones,
-      getHexagon: (z) => z.h3,
+      getPolygon: (z) => zoneRing(z),
       getFillColor: (z) => (isDimmed(z.h3) ? dimmed : scaleColor(scale(z))),
       getLineColor: (z) => (isOutlined(z.h3) ? selectedLine : defaultLine),
       getLineWidth: (z) => (z.h3 === selected ? 4 : isOutlined(z.h3) ? 2.5 : 1),
       lineWidthUnits: 'pixels',
-      extruded: false,
       pickable: true,
       onClick: ({ object }) => {
         if (object) onSelect(object.h3)
