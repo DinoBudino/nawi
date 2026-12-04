@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type UIEvent } from 'react'
 import { api, type RankingPageQuery, type Zone, type ZonesSummary } from '../../api'
 import { formatMargin, formatMinutes, formatNumber } from '../../format'
 import { TableIcon } from '../icons'
+import { LoadingState } from '../../views/LoadingState'
 
 const PAGE_SIZE = 25
 
@@ -85,7 +86,7 @@ export function ZoneList({ zones, summary, selected, error, query, onSelect, onO
             </button>
           </li>
         ))}
-        {loading && <li className="small ranking-status" role="status">Cargando zonas…</li>}
+        {loading && <li className="ranking-status"><LoadingState compact label="Cargando zonas…" /></li>}
         {pageError && (
           <li className="ranking-status">
             <button className="btn ghost" onClick={() => {

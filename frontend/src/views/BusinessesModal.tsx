@@ -21,6 +21,7 @@ import { useSession } from '../session'
 import { ActivityForm, ActivityHistory } from './ActivityPanel'
 import { csvRow, formatDate, formatDateTime, RESULT_CLASS, RESULT_LABELS } from './labels'
 import { Modal } from './Modal'
+import { LoadingState } from './LoadingState'
 
 const LEVEL_LABELS: Record<GeocodeLevel, string> = {
   puerta_osm: 'Puerta',
@@ -138,7 +139,7 @@ export function BusinessesModal({
   return (
     <Modal title={`Empresas registradas · ${zoneName}`} kicker="Padrón RUC de SUNAT" wide onClose={onClose}>
       {error && <p className="error">{error}</p>}
-      {!data && !error && <p className="small">Cargando…</p>}
+      {!data && !error && <LoadingState label="Cargando empresas…" />}
       {data && managing && (
         <BusinessActivities
           h3={h3}
@@ -353,7 +354,7 @@ function BusinessActivities({
       {rows ? (
         <ActivityHistory rows={rows} empty="Nadie del equipo ha registrado gestiones con este negocio." />
       ) : (
-        !error && <p className="small">Cargando gestiones…</p>
+        !error && <LoadingState label="Cargando gestiones…" />
       )}
     </div>
   )
@@ -604,7 +605,7 @@ function UnplacedSection({ h3, district, count }: { h3: string; district: string
       ) : (
         <>
           {error && <p className="error">{error}</p>}
-          {!data && !error && <p className="small">Cargando…</p>}
+          {!data && !error && <LoadingState label="Cargando negocios…" />}
           {data && (
             <>
               <div className="row wrap">

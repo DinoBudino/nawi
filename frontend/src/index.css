@@ -174,6 +174,8 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); ou
 
 /* ── map ────────────────────────────────────────────────────────────────── */
 .map { position: relative; min-width: 0; }
+.map-loading { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.map-loading .loading-state { flex: none; width: auto; min-width: 180px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: var(--elev-2); }
 .swatches { display: flex; gap: 3px; }
 .swatches i { flex: 1; height: 10px; }
 .legends { display: grid; grid-template-columns: 1fr auto; gap: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -788,9 +790,10 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .app.page-mode { grid-template-columns: minmax(0, 1fr); overflow: hidden; }
 .page { overflow-x: hidden; overflow-y: auto; min-width: 0; min-height: 0; padding: 22px 24px 32px; }
 .page-loading { padding: 24px; }
-.loading-state { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 120px; color: var(--muted); font-size: 13px; text-align: center; }
-.loading-state.compact { min-height: 42px; }
-.loading-spinner { width: 20px; height: 20px; flex: none; border: 2px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: loading-spin 700ms linear infinite; }
+.loading-state { display: flex; flex: 1 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 160px; color: var(--muted); font-size: 13px; text-align: center; }
+.loading-state.compact { min-height: 64px; }
+.loading-spinner { width: 28px; height: 28px; flex: none; border: 3px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: loading-spin 700ms linear infinite; }
+.loading-state.compact .loading-spinner, .btn .loading-spinner { width: 18px; height: 18px; border-width: 2px; }
 @keyframes loading-spin { to { transform: rotate(360deg); } }
 .data-enter, .data-loaded > :not(.loading-state) { animation: data-enter 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes data-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }

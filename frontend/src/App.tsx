@@ -12,6 +12,7 @@ import type { MapMetric } from './components/map/metrics'
 import { SearchBox } from './components/map/SearchBox'
 import type { SearchResult } from './components/map/search'
 import { ChatIcon } from './components/icons'
+import { LoadingState } from './views/LoadingState'
 import { RankingPanel } from './components/ranking/RankingPanel'
 import { TopBar, type NavItem } from './components/TopBar'
 import { ZoneCard } from './components/zone/ZoneCard'
@@ -317,6 +318,7 @@ export default function App({
             </div>
           }
         >
+          {!data && !error && <div className="map-loading"><LoadingState label="Cargando mapa…" /></div>}
           <Legends metric={metric} branches={branches} unprofitable={unprofitable} />
           {assistantBusy && <div className="toast">◌ El asistente está consultando el mapa…</div>}
           {visibleZone && (drawerOpen ? (

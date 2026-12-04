@@ -16,6 +16,7 @@ import {
 } from './labels'
 import { ActivityForm, ActivityHistory } from './ActivityPanel'
 import { Modal } from './Modal'
+import { LoadingState } from './LoadingState'
 
 type Target = { kind: 'client'; operation: string } | { kind: 'prospect'; dni: string }
 
@@ -46,6 +47,7 @@ export function PersonModal({ target, onClose, onRecorded }: { target: Target; o
       wide
     >
       {error && <p className="error">{error}</p>}
+      {!data && !error && <LoadingState label="Cargando persona…" />}
       {person && (
         <div className="person">
           <section className="person-contact">
