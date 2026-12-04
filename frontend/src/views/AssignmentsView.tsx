@@ -6,16 +6,26 @@ import { ModalPresence } from './ModalPresence'
 import { AssignModal } from './AssignModal'
 import { Combobox } from '../components/filters/Combobox'
 import { formatDate } from './labels'
+import { LoadingState } from './LoadingState'
 
 export function AssignmentsView({ version, onChanged }: { version: number; onChanged: () => void }) {
   const { user } = useSession()
   const [data, setData] = useState<AssignmentsResponse | null>(null)
+  const [loadedVersion, setLoadedVersion] = useState(-1)
   const [error, setError] = useState('')
   const [team, setTeam] = useState<{ id: number | null; value: TeamInput } | null>(null)
   const [assignment, setAssignment] = useState<Assignment | null>(null)
   const [busy, setBusy] = useState(false)
   const leader = user.role === 'lider'
-  useEffect(() => { api.assignments().then(setData).catch((e: Error) => setError(e.message)) }, [version])
+  const loading = loadedVersion !== version
+  useEffect(() => {
+    let current = true
+    api.assignments()
+      .then((response) => { if (current) { setData(response); setError('') } })
+      .catch((e: Error) => { if (current) setError(e.message) })
+      .finally(() => { if (current) setLoadedVersion(version) })
+    return () => { current = false }
+  }, [version])
   const edit = (t?: Team) => { setError(''); setTeam({ id: t?.id ?? null, value: t ? { name: t.name, memberships: t.memberships } : { name: '', memberships: [] } }) }
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true); setError('')
@@ -29,21 +39,22 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
       {leader && <button className="btn primary" onClick={() => edit()}>Crear equipo</button>}
     </section>
     {error && !team && <p className="error" role="alert">{error}</p>}
-    <section className="card panel"><h2>Equipos</h2>
+    <section className="card panel" aria-busy={loading}><h2>Equipos</h2>
       <p className="small">Un asesor puede cambiar de equipo en otro período; los días Desde y Hasta están incluidos.</p>
-      {(data?.teams ?? []).map((t) => <div className="block" key={t.id}>
+      {loading && <LoadingState label="Cargando equipos…" />}
+      {!loading && (data?.teams ?? []).map((t) => <div className="block" key={t.id}>
         <div className="between"><h3>{t.name}</h3>{leader && <button className="btn ghost" onClick={() => edit(t)}>Editar equipo</button>}</div>
         <ul>{t.memberships.map((m) => <li key={`${m.user_id}-${m.starts_on}`}>
           {t.members.find((u) => u.id === m.user_id)?.full_name} · {formatDate(m.starts_on)} — {formatDate(m.ends_on)}
         </li>)}</ul>
       </div>)}
-      {data?.teams.length === 0 && <p>No hay equipos. Crea uno para planificar.</p>}
+      {!loading && data?.teams.length === 0 && <p>No hay equipos. Crea uno para planificar.</p>}
     </section>
-    <section className="card panel"><h2>Planificación de zonas</h2>
+    <section className="card panel" aria-busy={loading}><h2>Planificación de zonas</h2>
       <p className="small">Selecciona una zona del mapa para crear una asignación.</p>
       <div className="table-wrap"><table className="ztable"><thead><tr>
         {['Zona', 'Equipo / asesor', 'Desde', 'Hasta', ''].map((h, i) => <th key={i}>{h}</th>)}
-      </tr></thead><tbody>{(data?.assignments ?? []).map((a) => <tr key={a.id}>
+      </tr></thead><tbody>{loading && <tr className="static"><td colSpan={5}><LoadingState label="Cargando asignaciones…" /></td></tr>}{!loading && (data?.assignments ?? []).map((a) => <tr key={a.id}>
         <td>{a.zone_name ?? a.h3}</td><td>{a.team_name ?? a.advisor_name}</td>
         <td>{formatDate(a.starts_on)}</td><td>{formatDate(a.ends_on)}</td>
         <td>{leader && <div className="row"><button className="btn ghost" onClick={() => setAssignment(a)}>Editar</button>

@@ -7,6 +7,7 @@ import { useSession } from '../session'
 import { csvRow, formatDate, formatPct, formatSoles, STATUS_CLASS, STATUS_LABELS } from './labels'
 import { PersonModal } from './PersonModal'
 import { ModalPresence } from './ModalPresence'
+import { LoadingState } from './LoadingState'
 import { PRODUCT_GROUPS } from './products'
 
 const STATUSES = Object.keys(STATUS_LABELS) as AccountingStatus[]
@@ -17,24 +18,31 @@ export function PortfolioView() {
   const { user } = useSession()
   const [filters, setFilters] = useState<PortfolioFilters>(EMPTY)
   const [data, setData] = useState<PortfolioResponse | null>(null)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
+    let current = true
     const timer = window.setTimeout(() => {
       api
         .portfolio(filters)
         .then((r) => {
+          if (!current) return
           setData(r)
           setError(null)
         })
-        .catch(() => setError('No se pudo cargar la cartera'))
+        .catch(() => { if (current) setError('No se pudo cargar la cartera') })
+        .finally(() => { if (current) setLoading(false) })
     }, 250)
-    return () => window.clearTimeout(timer)
+    return () => { current = false; window.clearTimeout(timer) }
   }, [filters, version])
 
-  const set = (patch: Partial<PortfolioFilters>) => setFilters((f) => ({ ...f, ...patch }))
+  const set = (patch: Partial<PortfolioFilters>) => {
+    setLoading(true)
+    setFilters((f) => ({ ...f, ...patch }))
+  }
   const active = Object.values(filters).filter((v) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).length
 
   const [advisors, setAdvisors] = useState<[number, string][]>([])
@@ -73,7 +81,7 @@ export function PortfolioView() {
             aplican a clientes registrados en la cartera, no a las zonas de captación.
           </p>
         </div>
-        {data && (
+        {loading ? <LoadingState compact label="Cargando resumen…" /> : data && (
           <div className="stat-row">
             <Stat label="Clientes" value={String(data.summary.clients)} />
             <Stat label="Saldo" value={formatSoles(data.summary.balance)} />
@@ -87,7 +95,7 @@ export function PortfolioView() {
           <span className="sec">Filtros de cartera {active ? `· ${active}` : ''}</span>
           <div className="row">
             {active > 0 && (
-              <button className="text-btn" onClick={() => setFilters(EMPTY)}>
+              <button className="text-btn" onClick={() => { setLoading(true); setFilters(EMPTY) }}>
                 Limpiar
               </button>
             )}
@@ -143,7 +151,7 @@ export function PortfolioView() {
         </div>
       </section>
 
-      <section className="card panel table-panel wide">
+      <section className="card panel table-panel wide" aria-busy={loading}>
         {error && <p className="error">{error}</p>}
         <div className="table-wrap">
           <table className="ztable">
@@ -157,10 +165,11 @@ export function PortfolioView() {
               </tr>
             </thead>
             <tbody>
-              {(data?.clients ?? []).map((c) => (
+              {loading && <tr className="static"><td colSpan={11}><LoadingState label="Cargando cartera…" /></td></tr>}
+              {!loading && (data?.clients ?? []).map((c) => (
                 <ClientRow key={c.operation} c={c} onOpen={() => setOpen(c.operation)} />
               ))}
-              {data && data.clients.length === 0 && (
+              {!loading && data && data.clients.length === 0 && (
                 <tr className="static">
                   <td colSpan={11} className="small">
                     Ningún cliente cumple estos filtros.
@@ -176,7 +185,7 @@ export function PortfolioView() {
           <PersonModal
             target={{ kind: 'client', operation: open }}
             onClose={() => setOpen(null)}
-            onRecorded={() => setVersion((v) => v + 1)}
+            onRecorded={() => { setLoading(true); setVersion((v) => v + 1) }}
           />
         )}
       </ModalPresence>

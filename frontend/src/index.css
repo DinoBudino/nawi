@@ -760,6 +760,10 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .app.page-mode { grid-template-columns: minmax(0, 1fr); }
 .page { overflow: auto; min-height: 0; padding: 22px 24px 32px; }
 .page-loading { padding: 24px; }
+.loading-state { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 120px; color: var(--muted); font-size: 13px; text-align: center; }
+.loading-state.compact { min-height: 42px; }
+.loading-spinner { width: 20px; height: 20px; flex: none; border: 2px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: loading-spin 700ms linear infinite; }
+@keyframes loading-spin { to { transform: rotate(360deg); } }
 .page-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1400px; margin: 0 auto; }
 .page-head { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
 .page-head h1 { margin: 4px 0 6px; font-size: 24px; }

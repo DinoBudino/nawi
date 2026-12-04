@@ -5,6 +5,7 @@ import { Popover } from '../components/filters/Popover'
 import { CalendarIcon, ChevronIcon, FilterIcon, PhoneIcon, ResetIcon } from '../components/icons'
 import { initials, useSession } from '../session'
 import { CHANNEL_LABELS, formatDate, formatDateTime, formatPct, formatSoles, RESULT_CLASS, RESULT_LABELS } from './labels'
+import { LoadingState } from './LoadingState'
 
 const PAGE_SIZE = 15
 const RESULTS = Object.keys(RESULT_LABELS) as ActivityResult[]
@@ -22,7 +23,10 @@ const isoDay = (d: Date) => d.toLocaleDateString('sv-SE')
 export function ProgressView() {
   const { user } = useSession()
   const [data, setData] = useState<ProgressResponse | null>(null)
+  const [progressError, setProgressError] = useState('')
   const [recent, setRecent] = useState<Activity[]>([])
+  const [activitiesLoading, setActivitiesLoading] = useState(true)
+  const [activitiesError, setActivitiesError] = useState('')
   const [result, setResult] = useState<ActivityResult | ''>('')
   const [channel, setChannel] = useState<Channel | ''>('')
   const [from_, setFrom] = useState('')
@@ -31,8 +35,15 @@ export function ProgressView() {
   const [newestFirst, setNewestFirst] = useState(true)
 
   useEffect(() => {
-    api.progress().then(setData)
-    api.activities(200).then(setRecent)
+    let current = true
+    api.progress()
+      .then((response) => { if (current) setData(response) })
+      .catch(() => { if (current) setProgressError('No se pudo cargar el avance') })
+    api.activities(200)
+      .then((response) => { if (current) setRecent(response) })
+      .catch(() => { if (current) setActivitiesError('No se pudieron cargar las gestiones') })
+      .finally(() => { if (current) setActivitiesLoading(false) })
+    return () => { current = false }
   }, [])
 
   const filtered = useMemo(() => {
@@ -57,10 +68,21 @@ export function ProgressView() {
   const current = Math.min(page, pages)
   const from = (current - 1) * PAGE_SIZE
 
-  if (!data) return <p className="small page-loading">Cargando avance…</p>
-  const t = data.total
   const title =
     user.role === 'asesor' ? 'Mi avance' : user.role === 'lider' ? `Avance del equipo · ${user.branch}` : `Avance por tienda · ${user.sede}`
+
+  if (!data) return (
+    <div className="page-grid progress-page">
+      <section className="page-head"><div><span className="sec">Metas del mes</span><h1>{title}</h1></div></section>
+      <section className="card panel" aria-busy={!progressError}>
+        {progressError ? <p className="error" role="alert">{progressError}</p> : <LoadingState label="Cargando avance…" />}
+      </section>
+      <section className="card panel table-panel" aria-busy={!progressError}>
+        {progressError ? <p className="small">El resumen no está disponible.</p> : <LoadingState label="Cargando gestiones…" />}
+      </section>
+    </div>
+  )
+  const t = data.total
 
   return (
     <div className="page-grid progress-page">
@@ -109,7 +131,7 @@ export function ProgressView() {
         )}
       </section>
 
-      <section className="card panel table-panel">
+      <section className="card panel table-panel" aria-busy={activitiesLoading}>
         {user.role === 'jefe_zonal' && <ProgressTable title="Por tienda" first="Tienda" rows={data.branches} />}
         {user.role !== 'asesor' && data.teams.length > 0 && <ProgressTable title="Por equipo" first="Equipo" rows={data.teams} />}
         {user.role === 'lider' && <ProgressTable title="Por asesor" first="Asesor" rows={data.advisors} />}
@@ -209,10 +231,11 @@ export function ProgressView() {
               </button>
             )}
             <span className="small fb-count">
-              {filtered.length} {filtered.length === 1 ? 'gestión' : 'gestiones'}
+              {activitiesLoading ? 'Cargando gestiones…' : `${filtered.length} ${filtered.length === 1 ? 'gestión' : 'gestiones'}`}
             </span>
           </div>
         </div>
+        {activitiesError && <p className="error" role="alert">{activitiesError}</p>}
         <div className="table-wrap">
           <table className="ztable">
             <thead>
@@ -239,7 +262,8 @@ export function ProgressView() {
               </tr>
             </thead>
             <tbody>
-              {filtered.slice(from, from + PAGE_SIZE).map((a) => (
+              {activitiesLoading && <tr className="static"><td colSpan={user.role !== 'asesor' ? 6 : 5}><LoadingState label="Cargando gestiones…" /></td></tr>}
+              {!activitiesLoading && filtered.slice(from, from + PAGE_SIZE).map((a) => (
                 <tr key={a.id} className="static">
                   <td className="mono">{formatDateTime(a.at)}</td>
                   <td>
@@ -251,7 +275,7 @@ export function ProgressView() {
                   <td className="n">{a.amount ? formatSoles(a.amount) : '—'}</td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
+              {!activitiesLoading && !activitiesError && filtered.length === 0 && (
                 <tr className="static">
                   <td colSpan={user.role !== 'asesor' ? 6 : 5} className="small">
                     Sin gestiones con estos filtros.
