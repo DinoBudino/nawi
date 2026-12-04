@@ -41,10 +41,10 @@ function thousands(soles: number): string {
 
 /** "catálogo" tag; a link to the catalogue for the roles that can open it. */
 function CatalogTag({ onOpen }: { onOpen?: () => void }) {
-  if (!onOpen) return <em className="tag">catálogo</em>
+  if (!onOpen) return <em className="tag">criterios</em>
   return (
-    <button type="button" className="tag link-tag" onClick={onOpen} title="Ver o editar los criterios en el catálogo">
-      catálogo
+    <button type="button" className="tag link-tag" onClick={onOpen} title="Ver o editar los criterios por producto">
+      criterios
     </button>
   )
 }
@@ -74,12 +74,6 @@ export function ZoneDrawer(props: Props) {
   const gapRank = percentile(zone.gap, others.map((p) => p.gap))
   const top = drivers[0]
   const servedShare = zone.potential_p50 > 0 ? Math.min(100, (zone.served / zone.potential_p50) * 100) : 0
-  const competition =
-    zone.competitors === null
-      ? null
-      : zone.competitors === 0
-        ? 'Sin competencia a 1 km'
-        : `${zone.competitors} puntos de la competencia a 1 km`
 
   return (
     <aside className="drawer" aria-label={`Ficha completa de ${zone.name}`} aria-busy={pending || undefined}>
@@ -92,9 +86,8 @@ export function ZoneDrawer(props: Props) {
           <h2>{zone.name}</h2>
           <div className="meta-chips">
             <span>{zone.district}</span>
-            <span>{formatMinutes(zone.minutes_to_branch)} de tu agencia</span>
+            <span>{formatMinutes(zone.minutes_to_branch)} de tu tienda</span>
             <span className={`level ${certainty.toLowerCase()}`}>Certeza {certainty.toLowerCase()}</span>
-            {competition && <span>{competition}</span>}
           </div>
           {pending && <div className="zone-loading-hint" role="status">Cargando siguiente zona…</div>}
         </div>
@@ -104,7 +97,7 @@ export function ZoneDrawer(props: Props) {
         <p className="summary">
           {zone.is_profitable ? (
             <>
-              Hay <b>~{formatNumber(zone.gap)} clientes por captar</b> a {formatMinutes(zone.minutes_to_branch)} de tu agencia,
+              Hay <b>~{formatNumber(zone.gap)} clientes por captar</b> a {formatMinutes(zone.minutes_to_branch)} de tu tienda,
               con un margen estimado de <b>{thousands(zone.annual_margin)} al año</b>.
             </>
           ) : (
@@ -131,7 +124,7 @@ export function ZoneDrawer(props: Props) {
             <i className="gap" style={{ width: `${100 - servedShare}%` }} />
           </div>
           <div className="stack-legend">
-            <span title="Dato público, no sintético: el microcrédito por habitante de Trujillo (SBS) repartido por población y cercanía a bancos y cajeros. Es crédito de todas las entidades, no la cartera de la Caja.">
+            <span title="Indicador agregado de crédito del sistema financiero (SBS). No identifica clientes ni reemplaza el RCC.">
               <i className="served" /> {formatNumber(zone.served)} ya tienen crédito en el sistema
             </span>
             <span>
@@ -218,10 +211,10 @@ export function ZoneDrawer(props: Props) {
           </ul>
           {zone.suggested_products.length === 0 && (
             <p className="small empty-note">
-              Ningún producto del catálogo cumple sus criterios en esta zona.{' '}
+              Ningún producto cumple sus criterios en esta zona.{' '}
               {onOpenCatalog && (
                 <button type="button" className="text-btn" onClick={onOpenCatalog}>
-                  Revisar catálogo
+                  Revisar criterios
                 </button>
               )}
             </p>
@@ -250,8 +243,8 @@ export function ZoneDrawer(props: Props) {
         <details className="sources">
           <summary>Supuestos</summary>
           <p className="small">
-            «Qué ofrecer» y «Cómo captarla» salen del catálogo de la Caja: cada producto o acción tiene
-            criterios sobre las cifras de la zona (negocios, inclusión, competencia, distancia…). No son
+            «Qué ofrecer» y «Cómo captarla» usan los criterios de la Caja: cada producto o acción tiene
+            criterios sobre las cifras de la zona (negocios, inclusión, distancia…). No son
             resultado del modelo.
           </p>
           {synthetic && <span className="warn">Cartera de la Caja: sintética y calibrada en el prototipo.</span>}

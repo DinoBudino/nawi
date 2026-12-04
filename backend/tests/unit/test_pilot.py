@@ -80,6 +80,13 @@ def test_only_leaders_assign(client):
 
 
 # ── travel time ─────────────────────────────────────────────────────────────
+def test_zonal_head_cannot_read_assignments(client):
+    from nawi.api.deps import current_user
+
+    client.app.dependency_overrides[current_user] = lambda: _user("jefe_zonal", branch=None)
+    assert client.get("/api/assignments").status_code == 403
+
+
 def test_travel_time_caps_at_two_and_a_half_hours(client):
     assert client.get("/api/zones", params={"max_minutes": 150}).status_code == 200
     assert client.get("/api/zones", params={"max_minutes": 151}).status_code == 422

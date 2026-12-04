@@ -16,10 +16,10 @@ from nawi.services import pilot
 
 router = APIRouter(tags=["portfolio"])
 # Advisors work their own portfolio and assigned zones; prospects are for leaders and zonal heads.
-NOT_ADVISOR = [require_role("lider", "jefe_zonal")]
+NOT_ADVISOR = [require_role("jefe_zonal")]
 
 
-@router.get("/portfolio")
+@router.get("/portfolio", dependencies=[require_role("lider", "asesor")])
 def portfolio(
     db: DbDep, scope: ScopeDep, filters: Annotated[PortfolioFilters, Query()]
 ) -> PortfolioResponse:
@@ -27,7 +27,7 @@ def portfolio(
     return pilot.list_portfolio(db, scope, filters)
 
 
-@router.get("/portfolio/{operation}")
+@router.get("/portfolio/{operation}", dependencies=[require_role("lider", "asesor")])
 def client(operation: str, db: DbDep, scope: ScopeDep) -> ClientDetailResponse:
     return pilot.client_detail(db, scope, operation)
 

@@ -68,12 +68,12 @@ def test_zone_card_uses_the_given_catalogue():
 
 def test_catalog_api_creates_updates_and_deletes(client):
     listed = client.get("/api/catalog").json()
-    assert listed["persistent"] is False and len(listed["items"]) == 10
+    assert listed["persistent"] is False and listed["items"] == []
     assert {f["field"] for f in listed["fields"]} >= {"businesses", "inclusion"}
 
     body = {
         "kind": "product",
-        "name": "Crédito Mujer",
+        "name": "Empodérate Mujer",
         "criteria": [{"field": "population", "op": ">=", "value": 1}],
         "priority": 95,
     }
@@ -84,13 +84,13 @@ def test_catalog_api_creates_updates_and_deletes(client):
 
     h3 = client.get("/api/zones").json()["zones"][0]["h3"]
     zone = client.get(f"/api/zones/{h3}").json()["zone"]
-    assert zone["suggested_products"][0] == "Crédito Mujer"
-    assert "habitantes" in zone["product_reasons"]["Crédito Mujer"]
+    assert zone["suggested_products"][0] == "Empodérate Mujer"
+    assert "habitantes" in zone["product_reasons"]["Empodérate Mujer"]
 
     updated = client.put(f"/api/catalog/{item_id}", json=body | {"active": False})
     assert updated.status_code == 200
     zone = client.get(f"/api/zones/{h3}").json()["zone"]
-    assert "Crédito Mujer" not in zone["suggested_products"]
+    assert "Empodérate Mujer" not in zone["suggested_products"]
 
     assert client.delete(f"/api/catalog/{item_id}").status_code == 204
     assert client.delete(f"/api/catalog/{item_id}").status_code == 404
@@ -98,12 +98,30 @@ def test_catalog_api_creates_updates_and_deletes(client):
         "/api/catalog", json=body | {"criteria": [{"field": "x", "op": ">=", "value": 1}]}
     )
     assert bad.status_code == 422
+    assert (
+        client.post("/api/catalog", json=body | {"name": "Producto inventado"}).status_code == 422
+    )
+    assert (
+        client.post(
+            "/api/catalog",
+            json=body | {"criteria": [{"field": "competitors", "op": ">=", "value": 2}]},
+        ).status_code
+        == 422
+    )
 
 
 def test_catalog_reports_coverage_and_previews(client):
+    product = client.post(
+        "/api/catalog",
+        json={
+            "kind": "product",
+            "name": "Credijoya",
+            "criteria": [],
+            "priority": 50,
+        },
+    ).json()
     listed = client.get("/api/catalog").json()
-    microseguro = next(i for i in listed["items"] if i["name"] == "Microseguro")
-    cov = listed["coverage"][str(microseguro["id"])]
+    cov = listed["coverage"][str(product["id"])]
     assert cov["applies"] == cov["total"] > 0  # no criteria: every profitable zone
     assert cov["shown"] <= cov["applies"]
 

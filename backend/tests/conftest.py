@@ -20,7 +20,30 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture
 def demo_repos() -> Repositories:
-    return Repositories(zones=DemoZoneRepository(), branches=DemoBranchRepository())
+    class ReliableDemo(DemoZoneRepository):
+        """Known reliable zones for API/agent behavior; low confidence is tested separately."""
+
+        def records_with_extras(self):
+            return [
+                (
+                    r.model_copy(
+                        update={
+                            "potential_p10": round(r.potential_p50 * 0.9),
+                            "potential_p90": round(r.potential_p50 * 1.1),
+                        }
+                    ),
+                    e,
+                )
+                for r, e in super().records_with_extras()
+            ]
+
+        def records(self):
+            return [r for r, _ in self.records_with_extras()]
+
+        def get(self, h3):
+            return next(((r, e) for r, e in self.records_with_extras() if r.h3 == h3), None)
+
+    return Repositories(zones=ReliableDemo(), branches=DemoBranchRepository())
 
 
 @pytest.fixture

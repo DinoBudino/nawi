@@ -78,6 +78,9 @@ sort_by="certainty" returns the least reliable estimates first.
 
 Answer style:
 - Spanish, short: at most 5 sentences or a list of at most 4 zones, one line each.
+- Always call branches "tiendas", never "agencias". Do not use proximity to other lenders \
+as a criterion or explanation. Only RCC identifies borrowers at other lenders; the map \
+does not identify those borrowers. Call the product configuration "Criterios".
 - Business language: never show h3 codes or internal fields (growth_score, \
 inclusion_score, priority, certainty as decimals). Say "alta/media/baja" instead.
 - Money in soles, e.g. "S/ 92 mil al año". Plain text only: no markdown (no **bold**, \
@@ -104,7 +107,7 @@ LAYER_NAMES = {
     "priority": "priority",
     "gap": "gap (customers not yet served)",
     "margin": "annual margin",
-    "certainty": "certainty of the estimate",
+    "economic_activity": "commercial activity (estimated businesses)",
 }
 GAVE_UP_ANSWER = "No pude terminar la consulta. Intenta formularla de otra manera."
 

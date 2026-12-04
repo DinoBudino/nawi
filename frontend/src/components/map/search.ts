@@ -10,7 +10,7 @@ export type SearchResult =
 export const SEARCH_GROUPS: { kind: SearchResult['kind']; title: string }[] = [
   { kind: 'district', title: 'Distritos' },
   { kind: 'zone', title: 'Zonas' },
-  { kind: 'branch', title: 'Agencias' },
+  { kind: 'branch', title: 'Tiendas' },
 ]
 
 const LIMITS: Record<SearchResult['kind'], number> = { district: 3, zone: 5, branch: 3 }
@@ -73,7 +73,7 @@ export function searchMap(query: string, { zones, unprofitable, branches, distri
     kind: 'branch',
     key: `b:${b.name}`,
     label: b.name,
-    detail: b.is_pilot ? 'Agencia · tienda piloto' : 'Agencia',
+    detail: b.is_pilot ? 'Tienda piloto' : 'Tienda',
     branch: b,
   }))
 

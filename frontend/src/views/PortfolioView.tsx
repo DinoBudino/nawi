@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, type AccountingStatus, type PortfolioFilters, type PortfolioResponse, type PortfolioRow } from '../api'
 import { downloadText } from '../format'
 import { MultiSelect } from '../components/filters/MultiSelect'
+import { Combobox } from '../components/filters/Combobox'
 import { useSession } from '../session'
 import { csvRow, formatDate, formatPct, formatSoles, STATUS_CLASS, STATUS_LABELS } from './labels'
 import { PersonModal } from './PersonModal'
@@ -35,11 +36,12 @@ export function PortfolioView() {
   const set = (patch: Partial<PortfolioFilters>) => setFilters((f) => ({ ...f, ...patch }))
   const active = Object.values(filters).filter((v) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).length
 
-  const advisors = useMemo(() => {
-    const seen = new Map<number, string>()
-    for (const c of data?.clients ?? []) if (c.advisor_id) seen.set(c.advisor_id, c.advisor_name ?? '')
-    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]))
-  }, [data])
+  const [advisors, setAdvisors] = useState<[number, string][]>([])
+  useEffect(() => {
+    if (user.role !== 'lider') return
+    api.assignments().then((r) => setAdvisors(r.advisors.map((a) => [a.id, a.full_name])))
+      .catch(() => setError('No se pudo cargar la lista de asesores'))
+  }, [user.role])
 
   const exportCsv = () => {
     if (!data) return
@@ -132,18 +134,9 @@ export function PortfolioView() {
           {user.role !== 'asesor' && (
             <label className="field">
               <span className="label">Asesor</span>
-              <select
-                className="select"
-                value={filters.advisor_id ?? ''}
-                onChange={(e) => set({ advisor_id: e.target.value ? Number(e.target.value) : null })}
-              >
-                <option value="">Todos</option>
-                {advisors.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+              <Combobox label="Asesor" searchable value={String(filters.advisor_id ?? '')}
+                onChange={(v) => set({ advisor_id: v ? Number(v) : null })}
+                options={[{ value: '', label: 'Todos' }, ...advisors.map(([id, name]) => ({ value: String(id), label: name }))]} />
             </label>
           )}
         </div>

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { normalize } from '../../text'
 import { CheckIcon } from '../icons'
 import { Popover } from './Popover'
 
@@ -15,6 +16,8 @@ type Props = {
 
 /** A dropdown with checkboxes: several options at once; the button says how many are picked. */
 export function MultiSelect({ label, values, options, onChange, icon = null, width = 260 }: Props) {
+  const [search, setSearch] = useState('')
+  const visible = options.filter((o) => normalize(o.label).includes(normalize(search)))
   const picked = new Set(values)
   const total = new Set(options.map((o) => o.value)).size
   const summary =
@@ -28,6 +31,7 @@ export function MultiSelect({ label, values, options, onChange, icon = null, wid
   return (
     <Popover className="combo multi" icon={icon} label={summary} title={`${label}: ${summary}`} width={width}>
       <div className="combo-panel">
+        <input className="search" aria-label={`Buscar ${label}`} placeholder={`Buscar ${label.toLowerCase()}…`} value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="between multi-head">
           <span className="small">
             {values.length} de {total} seleccionados
@@ -39,11 +43,11 @@ export function MultiSelect({ label, values, options, onChange, icon = null, wid
           )}
         </div>
         <div className="combo-list" role="listbox" aria-label={label} aria-multiselectable>
-          {options.map((o, i) => {
+          {visible.map((o, i) => {
             const on = picked.has(o.value)
             return (
               <div key={`${o.group ?? ''}-${o.value}`} role="presentation">
-                {o.group && o.group !== options[i - 1]?.group && <span className="sec multi-group">{o.group}</span>}
+                {o.group && o.group !== visible[i - 1]?.group && <span className="sec multi-group">{o.group}</span>}
                 <button
                   role="option"
                   aria-selected={on}

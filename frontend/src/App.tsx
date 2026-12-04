@@ -22,6 +22,7 @@ import {
   DEFAULT_DISTANCE,
   NEAR_BRANCH_MINUTES,
   NO_FILTERS,
+  RELIABLE_CERTAINTY,
   activeFilters,
   applyFilters,
   filteredSummary,
@@ -32,7 +33,7 @@ import { downloadText, zonesToCsv } from './format'
 import { homeBranch, useSession } from './session'
 import type { Theme } from './theme'
 
-const DEFAULT_WEIGHT = 0.4 // inclusion share of the priority when the map opens
+const DEFAULT_WEIGHT = 0 // inclusion share of the priority when the map opens
 
 type Props = {
   theme: Theme
@@ -99,7 +100,8 @@ export default function App({
   }, [data, filters, onlyZones])
   // Non-profitable zones drawn apart (grey / dashed); they follow only the district filter.
   const unprofitable = useMemo(
-    () => (data?.unprofitable ?? []).filter((z) => !filters.district || z.district === filters.district),
+    () => (data?.unprofitable ?? []).filter((z) =>
+      z.certainty >= RELIABLE_CERTAINTY && (!filters.district || z.district === filters.district)),
     [data, filters.district],
   )
   const districts = useMemo(
@@ -133,7 +135,6 @@ export default function App({
     setBranch(home)
     setMetric('priority')
     setInclusionWeight(DEFAULT_WEIGHT)
-    setHighlighted(new Set())
   }, [defaultDistance, home])
 
   // The weight only changes the priority, so show the layer where its effect is visible.
@@ -147,7 +148,7 @@ export default function App({
     void openFichas(
       zones.map((z) => z.h3),
       (h3) => api.zone(h3, inclusionWeight, branch).then((r) => r.zone),
-      { title: `Fichas de zonas · ${branch ?? 'todas las agencias'}`, ranks },
+      { title: `Fichas de zonas · ${branch ?? 'todas las tiendas'}`, ranks },
     )
   }, [zones, inclusionWeight, branch])
   const exportCsv = useCallback(
@@ -184,11 +185,12 @@ export default function App({
   // The agency the minutes are measured from; the map goes to it.
   const changeBranch = useCallback(
     (name: string | null) => {
+      if (user.role !== 'jefe_zonal') return
       setBranch(name)
       const found = branches.find((b) => b.name === name)
       if (found) setFocus({ lat: found.lat, lng: found.lng, zoom: 13.5, label: found.name })
     },
-    [branches],
+    [branches, user.role],
   )
 
   /** Take the user where the search result points. */
@@ -271,6 +273,9 @@ export default function App({
           hiddenUnprofitable={filters.district ? undefined : summary?.hidden_unprofitable}
           onClearAll={clearAll}
           changed={changed}
+          initialBranch={home}
+          initialDistance={defaultDistance}
+          initialWeight={DEFAULT_WEIGHT}
         />
         <MapView
           zones={zones}
@@ -288,7 +293,7 @@ export default function App({
               <SearchBox
                 zones={zones}
                 unprofitable={unprofitable}
-                branches={branches}
+                branches={user.role === 'jefe_zonal' ? branches : []}
                 districts={districts}
                 onPick={pickResult}
               />
@@ -300,8 +305,6 @@ export default function App({
                 query={{
                   filters: { branch, inclusion_weight: inclusionWeight, max_minutes: maxMinutes, only_profitable: true },
                   district: filters.district,
-                  no_competition: filters.noCompetition,
-                  high_gap: filters.highGap,
                   reliable: filters.reliable,
                   allowed_h3: onlyZones ? [...onlyZones] : null,
                 }}

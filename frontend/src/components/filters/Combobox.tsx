@@ -6,7 +6,7 @@ import { Popover } from './Popover'
 export type ComboOption = { value: string; label: string; hint?: string }
 
 type Props = {
-  icon: ReactNode
+  icon?: ReactNode
   /** What the control is, for the tooltip and the search box. */
   label: string
   value: string

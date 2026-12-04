@@ -58,7 +58,7 @@ def test_portfolio_filters():
     assert {c["accounting_status"] for c in body["clients"]} <= {"judicial", "vencido"}
     late = leader.get("/api/portfolio", params={"dpd_min": 30}).json()["clients"]
     assert all(c["days_past_due"] >= 30 for c in late)
-    picked = ["Credijoya", "+Negocios"]
+    picked = sorted({c["product"] for c in leader.get("/api/portfolio").json()["clients"]})[:2]
     by_product = leader.get("/api/portfolio", params={"product": picked}).json()["clients"]
     assert by_product and {c["product"] for c in by_product} <= set(picked)
 
@@ -73,29 +73,34 @@ def test_only_a_branch_leader_assigns_in_their_branch():
     pilot_advisor = _as("lider.institucional").get("/api/assignments").json()
     member = pilot_advisor["teams"][0]["members"][0]["id"]
     zone = pilot_advisor["assignments"][0]["h3"]
-    response = other_leader.post("/api/assignments", json={"h3": zone, "advisor_id": member})
+    response = other_leader.post(
+        "/api/assignments",
+        json={"h3": zone, "advisor_id": member, "starts_on": "2027-01-01", "ends_on": "2027-01-07"},
+    )
     assert response.status_code == 403
 
 
-def test_prospect_scope_grows_with_the_role():
+def test_only_zonal_head_can_access_prospects():
     assert _as("asesor.institucional1").get("/api/prospects").status_code == 403
-    counts = [
-        _as(u).get("/api/prospects", params={"limit": 1}).json()["total"]
-        for u in ("lider.institucional", "jefe.zonal")
-    ]
-    assert 0 < counts[0] <= counts[1]
+    assert _as("lider.institucional").get("/api/prospects").status_code == 403
+    assert _as("jefe.zonal").get("/api/prospects", params={"limit": 1}).json()["total"] > 0
 
 
 def test_only_the_zonal_head_sees_the_rcc():
     head = _as("jefe.zonal")
+    leader = _as("lider.institucional")
+    assert head.get("/api/portfolio").status_code == 403
     with_debts = next(
         c
-        for c in head.get("/api/portfolio").json()["clients"]
+        for c in leader.get("/api/portfolio").json()["clients"]
         if c["accounting_status"] != "cancelado"
     )
     path = f"/api/portfolio/{with_debts['operation']}"
-    assert head.get(path).json()["rcc"]
-    assert _as("lider.institucional").get(path).json()["rcc"] == []
+    assert head.get(path).status_code == 403
+    assert leader.get(path).json()["rcc"] == []
+    prospect = head.get("/api/prospects", params={"limit": 1}).json()["prospects"][0]
+    assert head.get(f"/api/prospects/{prospect['dni']}").json()["rcc"]
+    assert leader.get(f"/api/prospects/{prospect['dni']}").status_code == 403
 
 
 def test_catalog_is_not_for_advisors():
@@ -108,8 +113,12 @@ def test_zone_businesses():
     from nawi.db import session_scope
     from nawi.db.models import BusinessRegistry
 
+    visible = head.get("/api/zones", params={"only_profitable": False}).json()["zones"]
+
     with session_scope() as session:
-        h3 = session.scalar(select(BusinessRegistry.h3).where(BusinessRegistry.h3.is_not(None)))
+        h3 = session.scalar(
+            select(BusinessRegistry.h3).where(BusinessRegistry.h3.in_([z["h3"] for z in visible]))
+        )
     if h3 is None:
         pytest.skip("run `nawi businesses locate` first")
     body = head.get(f"/api/zones/{h3}/businesses").json()
@@ -162,14 +171,22 @@ def test_zone_lists_the_unplaced_businesses_of_its_district():
     from nawi.db import session_scope
     from nawi.db.models import BusinessRegistry, Cell
 
+    client = _as("asesor.institucional1")
+    visible = client.get("/api/zones", params={"only_profitable": False}).json()["zones"]
     with session_scope() as session:
         lost = session.scalar(
-            select(BusinessRegistry).where(BusinessRegistry.geocode_level == "sin_ubicar")
+            select(BusinessRegistry).where(
+                BusinessRegistry.geocode_level == "sin_ubicar",
+                BusinessRegistry.district.in_([z["district"] for z in visible]),
+            )
         )
-        h3 = lost and session.scalar(select(Cell.h3).where(Cell.district == lost.district))
+        h3 = lost and session.scalar(
+            select(Cell.h3).where(
+                Cell.district == lost.district, Cell.h3.in_([z["h3"] for z in visible])
+            )
+        )
     if lost is None or h3 is None:
         pytest.skip("run `nawi businesses locate` first")
-    client = _as("asesor.institucional1")
     card = client.get(f"/api/zones/{h3}/businesses").json()
     assert card["district"] == lost.district and card["unplaced_in_district"] > 0
     body = client.get(f"/api/zones/{h3}/unplaced-businesses").json()
@@ -178,4 +195,4 @@ def test_zone_lists_the_unplaced_businesses_of_its_district():
     assert {b["geocode_level"] for b in body["businesses"]} == {"sin_ubicar"}
     csv = client.get(f"/api/zones/{h3}/unplaced-businesses?format=csv")
     assert csv.headers["content-type"].startswith("text/csv") and lost.ruc in csv.text
-    assert client.get("/api/zones/8800000000fffff/unplaced-businesses").status_code == 404
+    assert client.get("/api/zones/8800000000fffff/unplaced-businesses").status_code == 403

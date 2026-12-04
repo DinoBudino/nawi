@@ -1,101 +1,74 @@
 import { useEffect, useState } from 'react'
-import { api, type AssignmentsResponse } from '../api'
+import { api, type Assignment, type AssignmentsResponse, type Team, type TeamInput } from '../api'
 import { useSession } from '../session'
+import { Modal } from './Modal'
+import { AssignModal } from './AssignModal'
+import { Combobox } from '../components/filters/Combobox'
 import { formatDate } from './labels'
-import { Stat } from './PortfolioView'
 
-/** Zones handed out per branch. The leader can remove them (new ones are assigned from the map). */
 export function AssignmentsView({ version, onChanged }: { version: number; onChanged: () => void }) {
   const { user } = useSession()
   const [data, setData] = useState<AssignmentsResponse | null>(null)
-  const [local, setLocal] = useState(0)
-
-  useEffect(() => {
-    api.assignments().then(setData)
-  }, [version, local])
-
-  const remove = (id: number) =>
-    api.unassign(id).then(() => {
-      setLocal((v) => v + 1)
-      onChanged()
-    })
-
-  const branches = [...new Set((data?.assignments ?? []).map((a) => a.branch))].sort()
-  return (
-    <div className="page-grid">
-      <section className="page-head">
-        <div>
-          <span className="sec">Asignaciones de zonas</span>
-          <h1>{user.role === 'lider' ? `Zonas de ${user.branch}` : `Zonas asignadas · ${user.sede}`}</h1>
-          <p className="small">
-            {user.role === 'lider'
-              ? 'Para asignar una zona nueva, ábrela en el mapa y usa «Asignar zona a mi equipo».'
-              : 'Lo que cada líder entregó a sus equipos y asesores.'}
-          </p>
-        </div>
-        {data && (
-          <div className="stat-row">
-            <Stat label="Zonas asignadas" value={String(data.assignments.length)} />
-            <Stat label="Potenciales en ellas" value={String(data.assignments.reduce((s, a) => s + a.prospects, 0))} />
-          </div>
-        )}
-      </section>
-      <section className="card panel table-panel wide">
-        {branches.map((b) => (
-          <div key={b}>
-            <span className="sec">{b}</span>
-            <div className="table-wrap">
-              <table className="ztable">
-                <thead>
-                  <tr>
-                    {['Zona', 'Asignada a', 'Potenciales', 'Desde', ''].map((h, i) => (
-                      <th key={i} className={i === 2 ? 'n' : undefined}>
-                        <span className="th">{h}</span>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data!.assignments
-                    .filter((a) => a.branch === b)
-                    .map((a) => (
-                      <tr key={a.id} className="static">
-                        <td>
-                          <b>{a.zone_name ?? a.h3}</b>
-                        </td>
-                        <td>{a.team_name ? `${a.team_name} (equipo)` : a.advisor_name}</td>
-                        <td className="n">{a.prospects}</td>
-                        <td>{formatDate(a.assigned_at)}</td>
-                        <td>
-                          {user.role === 'lider' && (
-                            <button className="text-btn" onClick={() => void remove(a.id)}>
-                              Quitar
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
+  const [error, setError] = useState('')
+  const [team, setTeam] = useState<{ id: number | null; value: TeamInput } | null>(null)
+  const [assignment, setAssignment] = useState<Assignment | null>(null)
+  const [busy, setBusy] = useState(false)
+  const leader = user.role === 'lider'
+  useEffect(() => { api.assignments().then(setData).catch((e: Error) => setError(e.message)) }, [version])
+  const edit = (t?: Team) => { setError(''); setTeam({ id: t?.id ?? null, value: t ? { name: t.name, memberships: t.memberships } : { name: '', memberships: [] } }) }
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true); setError('')
+    try { await action(); setTeam(null); setAssignment(null); onChanged() }
+    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar') }
+    finally { setBusy(false) }
+  }
+  return <div className="page-grid">
+    <section className="page-head"><div><h1>{leader ? 'Gestión de asesores' : 'Asignaciones de zonas'}</h1>
+      <p className="small">Equipos y planificación por períodos · {user.branch ?? user.sede}</p></div>
+      {leader && <button className="btn primary" onClick={() => edit()}>Crear equipo</button>}
+    </section>
+    {error && !team && <p className="error" role="alert">{error}</p>}
+    <section className="card panel"><h2>Equipos</h2>
+      <p className="small">Un asesor puede cambiar de equipo en otro período; los días Desde y Hasta están incluidos.</p>
+      {(data?.teams ?? []).map((t) => <div className="block" key={t.id}>
+        <div className="between"><h3>{t.name}</h3>{leader && <button className="btn ghost" onClick={() => edit(t)}>Editar equipo</button>}</div>
+        <ul>{t.memberships.map((m) => <li key={`${m.user_id}-${m.starts_on}`}>
+          {t.members.find((u) => u.id === m.user_id)?.full_name} · {formatDate(m.starts_on)} — {formatDate(m.ends_on)}
+        </li>)}</ul>
+      </div>)}
+      {data?.teams.length === 0 && <p>No hay equipos. Crea uno para planificar.</p>}
+    </section>
+    <section className="card panel"><h2>Planificación de zonas</h2>
+      <p className="small">Selecciona una zona del mapa para crear una asignación.</p>
+      <div className="table-wrap"><table className="ztable"><thead><tr>
+        {['Zona', 'Equipo / asesor', 'Desde', 'Hasta', ''].map((h, i) => <th key={i}>{h}</th>)}
+      </tr></thead><tbody>{(data?.assignments ?? []).map((a) => <tr key={a.id}>
+        <td>{a.zone_name ?? a.h3}</td><td>{a.team_name ?? a.advisor_name}</td>
+        <td>{formatDate(a.starts_on)}</td><td>{formatDate(a.ends_on)}</td>
+        <td>{leader && <div className="row"><button className="btn ghost" onClick={() => setAssignment(a)}>Editar</button>
+          <button className="btn ghost" disabled={busy} onClick={() => void run(() => api.unassign(a.id))}>Quitar asignación</button></div>}</td>
+      </tr>)}</tbody></table></div>
+    </section>
+    {team && <Modal wide title={team.id ? 'Editar equipo' : 'Crear equipo'} onClose={() => setTeam(null)}>
+      <form onSubmit={(e) => { e.preventDefault(); void run(() => api.saveTeam(team.id, team.value)) }}>
+        <fieldset disabled={busy}>
+          <label className="field">Nombre del equipo<input className="input" required minLength={2} maxLength={80} value={team.value.name} onChange={(e) => setTeam({ ...team, value: { ...team.value, name: e.target.value } })} /></label>
+          {team.value.memberships.map((m, i) => {
+            const change = (patch: Partial<typeof m>) => setTeam({ ...team, value: { ...team.value, memberships: team.value.memberships.map((x, j) => i === j ? { ...x, ...patch } : x) } })
+            return <div className="row block" key={i}>
+              <Combobox label="Asesor" searchable value={String(m.user_id || '')} onChange={(v) => change({ user_id: Number(v) })}
+                options={(data?.advisors ?? []).map((u) => ({ value: String(u.id), label: u.full_name }))} />
+              <label className="field">Desde<input className="input" type="date" required value={m.starts_on} max={m.ends_on || undefined} onChange={(e) => change({ starts_on: e.target.value })} /></label>
+              <label className="field">Hasta<input className="input" type="date" required value={m.ends_on} min={m.starts_on || undefined} onChange={(e) => change({ ends_on: e.target.value })} /></label>
+              <button type="button" className="btn ghost" onClick={() => setTeam({ ...team, value: { ...team.value, memberships: team.value.memberships.filter((_, j) => i !== j) } })}>Quitar miembro</button>
             </div>
-          </div>
-        ))}
-        {data && data.teams.length > 0 && (
-          <>
-            <span className="sec">Equipos</span>
-            <ul className="teams">
-              {data.teams.map((t) => (
-                <li key={t.id}>
-                  <b>
-                    {t.name} · {t.branch}
-                  </b>
-                  <span className="small">{t.members.map((m) => m.full_name).join(' · ')}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
-    </div>
-  )
+          })}
+          <button type="button" className="btn ghost" onClick={() => setTeam({ ...team, value: { ...team.value, memberships: [...team.value.memberships, { user_id: 0, starts_on: '', ends_on: '' }] } })}>Agregar asesor / período</button>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="btn primary" type="submit" disabled={team.value.memberships.some((m) => !m.user_id)}>Guardar equipo</button>
+        </fieldset>
+      </form>
+    </Modal>}
+    {assignment && <AssignModal h3={assignment.h3} assignment={assignment} onClose={() => setAssignment(null)} onAssigned={() => { setAssignment(null); onChanged() }} />}
+  </div>
 }

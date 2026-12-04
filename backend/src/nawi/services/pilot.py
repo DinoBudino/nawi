@@ -9,7 +9,7 @@ from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import Float, and_, func, or_, select, update
+from sqlalchemy import Float, and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.orm import Session, aliased
 
@@ -45,6 +45,8 @@ from nawi.schemas import (
     ProspectOut,
     ProspectsResponse,
     RccDebtOut,
+    TeamIn,
+    TeamMembershipIn,
     TeamOut,
     ZoneCount,
 )
@@ -54,7 +56,7 @@ LIMA = timezone(timedelta(hours=-5))
 RATING_ORDER = {"Normal": 0, "CPP": 1, "Deficiente": 2, "Dudoso": 3, "Pérdida": 4}
 PROSPECT_RATINGS = ("Normal", "CPP")  # people worth offering a loan to
 ROLLING_DAYS = 30
-BRANCH_REACH_MINUTES = 20  # same reach the leaders use to hand out zones
+BRANCH_REACH_MINUTES = 15  # initial tienda map scope
 EFFECTIVE = ("contactado", "interesado", "solicitud", "desembolsado", "rechazado")
 
 
@@ -63,10 +65,15 @@ EFFECTIVE = ("contactado", "interesado", "solicitud", "desembolsado", "rechazado
 
 def _assigned_zones(session: Session, advisor_id: int) -> set[str]:
     """Zones handed to the advisor directly or to one of their teams."""
-    teams = select(TeamMember.team_id).where(TeamMember.user_id == advisor_id)
+    today = datetime.now(LIMA).date()
+    teams = select(TeamMember.team_id).where(
+        TeamMember.user_id == advisor_id, TeamMember.starts_on <= today, TeamMember.ends_on >= today
+    )
     rows = session.scalars(
         select(ZoneAssignment.h3).where(
             ZoneAssignment.active,
+            ZoneAssignment.starts_on <= today,
+            ZoneAssignment.ends_on >= today,
             or_(ZoneAssignment.advisor_id == advisor_id, ZoneAssignment.team_id.in_(teams)),
         )
     )
@@ -88,7 +95,9 @@ def _zones_in_scope(session: Session, scope: Scope) -> set[str] | None:
     near = or_(*(minutes[b].astext.cast(Float) <= BRANCH_REACH_MINUTES for b in branches))
     zones = set(session.scalars(select(CellFeatures.h3).where(near)))
     assigned = select(ZoneAssignment.h3).where(
-        ZoneAssignment.active, ZoneAssignment.branch.in_(branches)
+        ZoneAssignment.active, ZoneAssignment.branch.in_(branches),
+        ZoneAssignment.starts_on <= datetime.now(LIMA).date(),
+        ZoneAssignment.ends_on >= datetime.now(LIMA).date(),
     )
     return zones | set(session.scalars(assigned))
 
@@ -394,7 +403,16 @@ def _teams(session: Session, branches: set[str]) -> list[TeamOut]:
             .order_by(User.full_name)
         ).all()
         out.append(
-            TeamOut(id=t.id, name=t.name, branch=t.branch, members=[to_out(u) for u in members])
+            TeamOut(
+                id=t.id,
+                name=t.name,
+                branch=t.branch,
+                members=[to_out(u) for u in {u.id: u for u in members}.values()],
+                memberships=[
+                    TeamMembershipIn(user_id=m.user_id, starts_on=m.starts_on, ends_on=m.ends_on)
+                    for m in session.scalars(select(TeamMember).where(TeamMember.team_id == t.id))
+                ],
+            )
         )
     return out
 
@@ -402,7 +420,13 @@ def _teams(session: Session, branches: set[str]) -> list[TeamOut]:
 def list_assignments(session: Session, scope: Scope) -> AssignmentsResponse:
     stmt = select(ZoneAssignment).where(ZoneAssignment.active)
     if scope.role == "asesor":
-        teams = select(TeamMember.team_id).where(TeamMember.user_id == scope.user.id)
+        today = datetime.now(LIMA).date()
+        teams = select(TeamMember.team_id).where(
+            TeamMember.user_id == scope.user.id,
+            TeamMember.starts_on <= today,
+            TeamMember.ends_on >= today,
+        )
+        stmt = stmt.where(ZoneAssignment.starts_on <= today, ZoneAssignment.ends_on >= today)
         stmt = stmt.where(
             or_(ZoneAssignment.advisor_id == scope.user.id, ZoneAssignment.team_id.in_(teams))
         )
@@ -430,14 +454,26 @@ def list_assignments(session: Session, scope: Scope) -> AssignmentsResponse:
                 advisor_name=advisors.get(a.advisor_id or -1),
                 assigned_at=a.assigned_at,
                 prospects=counts.get(a.h3, 0),
+                starts_on=a.starts_on,
+                ends_on=a.ends_on,
             )
             for a in rows
         ],
         teams=_teams(session, scope.branches()),
+        advisors=[
+            to_out(u)
+            for u in session.scalars(
+                select(User)
+                .where(User.role == "asesor", User.active, User.branch.in_(scope.branches()))
+                .order_by(User.full_name)
+            )
+        ],
     )
 
 
-def create_assignment(session: Session, scope: Scope, body: AssignmentIn) -> AssignmentOut:
+def create_assignment(
+    session: Session, scope: Scope, body: AssignmentIn, assignment_id: int | None = None
+) -> AssignmentOut:
     if scope.role != "lider":
         raise HTTPException(403, "Solo el líder administrador asigna zonas")
     if (body.team_id is None) == (body.advisor_id is None):
@@ -445,6 +481,12 @@ def create_assignment(session: Session, scope: Scope, body: AssignmentIn) -> Ass
     if session.get(Cell, body.h3) is None:
         raise HTTPException(404, "Zona no encontrada")
     branch = scope.user.branch or ""
+    # Serialize schedule changes within the tienda, including concurrent requests.
+    session.scalars(
+        select(User).where(User.branch == branch).order_by(User.id).with_for_update()
+    ).all()
+    if body.starts_on > body.ends_on:
+        raise HTTPException(422, "Desde debe ser anterior o igual a Hasta")
     if body.team_id is not None:
         team = session.get(Team, body.team_id)
         if team is None or team.branch != branch:
@@ -453,23 +495,150 @@ def create_assignment(session: Session, scope: Scope, body: AssignmentIn) -> Ass
         advisor = session.get(User, body.advisor_id)
         if advisor is None or advisor.role != "asesor" or advisor.branch != branch:
             raise HTTPException(403, "Ese asesor no es de tu tienda")
-    # One active assignee per zone and branch: a new one replaces the previous.
-    session.execute(
-        update(ZoneAssignment)
-        .where(ZoneAssignment.h3 == body.h3, ZoneAssignment.branch == branch)
-        .values(active=False)
+    conflict = session.scalar(
+        select(ZoneAssignment).where(
+            ZoneAssignment.active,
+            ZoneAssignment.branch == branch,
+            ZoneAssignment.id != (assignment_id or -1),
+            ZoneAssignment.starts_on <= body.ends_on,
+            ZoneAssignment.ends_on >= body.starts_on,
+            or_(
+                ZoneAssignment.h3 == body.h3,
+                ZoneAssignment.advisor_id == body.advisor_id if body.advisor_id else False,
+                ZoneAssignment.team_id == body.team_id if body.team_id else False,
+            ),
+        )
     )
-    row = ZoneAssignment(
+    if conflict:
+        raise HTTPException(
+            409,
+            f"Conflicto con asignación #{conflict.id}: {conflict.starts_on} — {conflict.ends_on}",
+        )
+    if body.team_id:
+        members = session.scalars(
+            select(TeamMember).where(
+                TeamMember.team_id == body.team_id,
+                TeamMember.starts_on <= body.starts_on,
+                TeamMember.ends_on >= body.ends_on,
+            )
+        ).all()
+        if not members:
+            raise HTTPException(
+                422, "El equipo no tiene asesores disponibles durante todo el período"
+            )
+    candidate = ZoneAssignment(
         h3=body.h3,
         branch=branch,
         team_id=body.team_id,
         advisor_id=body.advisor_id,
-        assigned_by=scope.user.id,
+        starts_on=body.starts_on,
+        ends_on=body.ends_on,
     )
-    session.add(row)
+    _check_assignment_people(session, candidate, assignment_id)
+    row = session.get(ZoneAssignment, assignment_id) if assignment_id else None
+    if assignment_id and (row is None or not row.active or row.branch != branch):
+        raise HTTPException(403, "No puedes editar esa asignación")
+    if row is None:
+        row = ZoneAssignment(branch=branch, assigned_by=scope.user.id)
+        session.add(row)
+    for key, value in body.model_dump().items():
+        setattr(row, key, value)
     session.flush()
     out = next(a for a in list_assignments(session, scope).assignments if a.id == row.id)
     return out
+
+
+def _assignment_people(session: Session, row: ZoneAssignment):
+    if row.advisor_id:
+        return [(row.advisor_id, row.starts_on, row.ends_on)]
+    return [
+        (m.user_id, max(row.starts_on, m.starts_on), min(row.ends_on, m.ends_on))
+        for m in session.scalars(
+            select(TeamMember).where(
+                TeamMember.team_id == row.team_id,
+                TeamMember.starts_on <= row.ends_on,
+                TeamMember.ends_on >= row.starts_on,
+            )
+        )
+    ]
+
+
+def _check_assignment_people(session: Session, row: ZoneAssignment, exclude: int | None):
+    people = _assignment_people(session, row)
+    for other in session.scalars(
+        select(ZoneAssignment).where(
+            ZoneAssignment.active,
+            ZoneAssignment.branch == row.branch,
+            ZoneAssignment.id != (exclude or -1),
+            ZoneAssignment.starts_on <= row.ends_on,
+            ZoneAssignment.ends_on >= row.starts_on,
+        )
+    ):
+        for uid, start, end in people:
+            for oid, other_start, other_end in _assignment_people(session, other):
+                if uid == oid and start <= other_end and end >= other_start:
+                    name = session.get(User, uid).full_name
+                    raise HTTPException(
+                        409,
+                        f"{name}: conflicto con asignación #{other.id} "
+                        f"({other.starts_on} — {other.ends_on})",
+                    )
+
+
+def save_team(session: Session, scope: Scope, body: TeamIn, team_id: int | None = None) -> TeamOut:
+    if scope.role != "lider":
+        raise HTTPException(403, "Solo el líder administra equipos")
+    branch = scope.user.branch
+    session.scalars(
+        select(User).where(User.branch == branch).order_by(User.id).with_for_update()
+    ).all()
+    team = session.get(Team, team_id) if team_id else None
+    if team_id and (team is None or team.branch != branch):
+        raise HTTPException(403, "Ese equipo no es de tu tienda")
+    for i, member in enumerate(body.memberships):
+        user = session.get(User, member.user_id)
+        if not user or not user.active or user.role != "asesor" or user.branch != branch:
+            raise HTTPException(403, "El asesor no pertenece a tu tienda")
+        if member.starts_on > member.ends_on:
+            raise HTTPException(422, "Desde debe ser anterior o igual a Hasta")
+        for other in body.memberships[:i]:
+            if (
+                other.user_id == member.user_id
+                and other.starts_on <= member.ends_on
+                and other.ends_on >= member.starts_on
+            ):
+                raise HTTPException(409, f"{user.full_name}: períodos superpuestos en este equipo")
+        conflict = session.scalar(
+            select(TeamMember).where(
+                TeamMember.user_id == member.user_id,
+                TeamMember.team_id != (team_id or -1),
+                TeamMember.starts_on <= member.ends_on,
+                TeamMember.ends_on >= member.starts_on,
+            )
+        )
+        if conflict:
+            name = session.get(Team, conflict.team_id).name
+            raise HTTPException(
+                409,
+                f"{user.full_name} ya está en {name}: {conflict.starts_on} — {conflict.ends_on}",
+            )
+    if team is None:
+        team = Team(name=body.name.strip(), branch=branch, leader_id=scope.user.id)
+        session.add(team)
+        session.flush()
+    team.name = body.name.strip()
+    session.execute(delete(TeamMember).where(TeamMember.team_id == team.id))
+    for member in body.memberships:
+        session.add(TeamMember(team_id=team.id, **member.model_dump()))
+    session.flush()
+    for assignment in session.scalars(
+        select(ZoneAssignment).where(
+            ZoneAssignment.active,
+            ZoneAssignment.team_id == team.id,
+        )
+    ):
+        _check_assignment_people(session, assignment, assignment.id)
+    return next(t for t in _teams(session, scope.branches()) if t.id == team.id)
 
 
 def delete_assignment(session: Session, scope: Scope, assignment_id: int) -> None:
@@ -582,20 +751,34 @@ def progress(session: Session, scope: Scope, period: str | None) -> ProgressResp
     if scope.role != "asesor":
         member = aliased(TeamMember)
         teams = session.execute(
-            select(Team, member.user_id)
+            select(Team, member)
             .join(member, member.team_id == Team.id)
-            .where(Team.branch.in_(scope.branches()))
+            .where(
+                Team.branch.in_(scope.branches()),
+                member.starts_on < end.date(),
+                member.ends_on >= start.date(),
+            )
         ).all()
-        members: dict[int, tuple[Team, list[int]]] = {}
-        for team, user_id in teams:
-            members.setdefault(team.id, (team, []))[1].append(user_id)
-        for team, users in members.values():
+        members: dict[int, tuple[Team, list]] = {}
+        for team, membership in teams:
+            members.setdefault(team.id, (team, []))[1].append(membership)
+        for team, periods in members.values():
+            users = {m.user_id for m in periods}
+            team_acts = [
+                a
+                for u in users
+                for a in by_advisor_acts[u]
+                if any(
+                    m.user_id == u and m.starts_on <= a.at.astimezone(LIMA).date() <= m.ends_on
+                    for m in periods
+                )
+            ]
             team_rows.append(
                 _progress(
                     f"team-{team.id}",
                     f"{team.name} · {team.branch}",
                     team.branch,
-                    [a for u in users for a in by_advisor_acts[u]],
+                    team_acts,
                     [g for u in users for g in by_advisor_goals[u]],
                 )
             )

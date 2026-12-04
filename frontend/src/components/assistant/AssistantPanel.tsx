@@ -36,7 +36,7 @@ function zoneQuestions(zone: Zone, ranking: Zone[]): string[] {
 /** First questions, built from what is on screen: the open zone, the ranking and the branch. */
 function starters(zones: Zone[], branch: string | null | undefined, selected: Zone | null): string[] {
   const out: string[] = selected ? zoneQuestions(selected, zones) : []
-  out.push(`Zonas con más brecha y pocos competidores cerca de ${branch ?? 'mi agencia'}`)
+  out.push(`Zonas con más actividad económica cerca de ${branch ?? 'mi tienda'}`)
   const [first, second] = zones
   if (!selected && first) out.push(`¿Por qué ${first.name} es la primera?`)
   if (!selected && first && second) out.push(`Compara ${first.name} con ${second.name}`)

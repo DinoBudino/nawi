@@ -28,29 +28,23 @@ export const RELIABLE_CERTAINTY = 0.65 // p10-p90 range under ~35 % of the estim
 /** Filters applied in the browser on top of the API's (distance and positive margin). */
 export type ZoneFilterState = {
   district: string | null
-  noCompetition: boolean
-  highGap: boolean
-  reliable: boolean
+  reliable: true
 }
 
 export const NO_FILTERS: ZoneFilterState = {
   district: null,
-  noCompetition: false,
-  highGap: false,
-  reliable: false,
+  reliable: true,
 }
 
 export function activeFilters(f: ZoneFilterState): number {
-  return Number(f.district !== null) + Number(f.noCompetition) + Number(f.highGap) + Number(f.reliable)
+  return Number(f.district !== null)
 }
 
 export function applyFilters(zones: Zone[], f: ZoneFilterState): Zone[] {
   return zones.filter(
     (z) =>
       (f.district === null || z.district === f.district) &&
-      (!f.noCompetition || (z.competitors ?? 0) === 0) &&
-      (!f.highGap || z.gap >= MIN_GAP) &&
-      (!f.reliable || z.certainty >= RELIABLE_CERTAINTY),
+      z.certainty >= RELIABLE_CERTAINTY,
   )
 }
 

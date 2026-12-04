@@ -227,7 +227,7 @@ DEFINITIONS: list[dict[str, Any]] = [
                     "inclusion_weight": _WEIGHT,
                     "layer": {
                         "type": "string",
-                        "enum": ["priority", "gap", "margin", "certainty"],
+                        "enum": ["priority", "gap", "margin", "economic_activity"],
                         "description": "Map layer to colour the zones by",
                     },
                     "near_branch": {

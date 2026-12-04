@@ -12,7 +12,7 @@ router = APIRouter(prefix="/plan", tags=["plan"])
 @router.get("")
 def weekly_plan(
     repos: ReposDep,
-    inclusion_weight: Annotated[float, Query(ge=0, le=1)] = 0.4,
+    inclusion_weight: Annotated[float, Query(ge=0, le=1)] = 0,
     max_minutes: Annotated[float | None, Query(gt=0, le=MAX_TRAVEL_MINUTES)] = None,
     advisors: Annotated[int, Query(ge=1, le=20)] = 2,
     days: Annotated[int, Query(ge=1, le=6)] = 5,

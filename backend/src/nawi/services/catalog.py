@@ -17,9 +17,11 @@ from nawi.schemas import (
     ZoneExtras,
     ZoneRecord,
 )
+from nawi.synthetic.products import PRODUCTS
 
 MAX_PRODUCTS = 3
 MAX_ACTIONS = 3
+PRODUCT_NAMES = set(name for names in PRODUCTS.values() for name in names)
 
 
 @dataclass(frozen=True)
@@ -46,13 +48,10 @@ FIELDS: dict[CriterionField, FieldSpec] = {
     "annual_margin": FieldSpec(
         "margen al año", "S/", "Margen ajustado", lambda r, e: r.annual_margin
     ),
-    "competitors": FieldSpec(
-        "bancos o cajeros a 1 km", "", "Competencia cercana", lambda r, e: r.competitors
-    ),
     "minutes_to_branch": FieldSpec(
-        "minutos a la agencia",
+        "minutos a la tienda",
         "min",
-        "Desde tu agencia",
+        "Desde tu tienda",
         lambda r, e: r.minutes_to_branch,
     ),
     "inclusion": FieldSpec(
@@ -184,7 +183,7 @@ def _value(field: CriterionField, record: ZoneRecord, extras: ZoneExtras, certai
 def _describe(field: CriterionField, shown: str) -> str:
     spec = FIELDS[field]
     if spec.unit == "min":
-        return f"a {shown} de la agencia"
+        return f"a {shown} de la tienda"
     if spec.unit in ("%", "S/"):
         return f"{spec.label} {shown}"
     return f"{shown} {spec.label}"
@@ -192,6 +191,8 @@ def _describe(field: CriterionField, shown: str) -> str:
 
 def _reason(item: CatalogItemIn, record: ZoneRecord, extras: ZoneExtras, certainty: float):
     """Why the item applies ("813 negocios (criterio: ≥ 150)"), or None if it does not."""
+    if any(c.field == "competitors" for c in item.criteria):
+        return None
     if not item.criteria:
         return "se ofrece en todas las zonas"
     parts = []

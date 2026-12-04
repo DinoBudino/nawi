@@ -78,6 +78,7 @@ class Zone(ZoneRecord):
 
     priority: float  # blend of growth and inclusion, see services/zones.py
     certainty: float  # 1 = narrow p10-p90 range, 0 = very wide
+    economic_activity: int | None = None
 
 
 class ZoneDetail(Zone, ZoneExtras):
@@ -98,7 +99,7 @@ class ZoneFilters(BaseModel):
     branch: str | None = Field(None, max_length=80)
     max_minutes: float | None = Field(None, gt=0, le=MAX_TRAVEL_MINUTES)
     only_profitable: bool = True
-    inclusion_weight: float = Field(0.4, ge=0, le=1)
+    inclusion_weight: float = Field(0, ge=0, le=1)
     limit: int | None = Field(None, gt=0)
 
 
@@ -195,7 +196,7 @@ class CapturePlan(BaseModel):
     # can rebuild it with other numbers.
     customers_per_visit: int = 50
     max_visits_per_zone: int = 3
-    inclusion_weight: float = 0.4
+    inclusion_weight: float = 0
     max_minutes: float | None = None
     branch: str | None = None
 
@@ -236,7 +237,7 @@ class SelectZoneAction(BaseModel):
 
 
 # Map layer the user is looking at. Mirrored as `MapMetric` in the frontend.
-MapLayer = Literal["priority", "gap", "margin", "certainty"]
+MapLayer = Literal["priority", "gap", "margin", "economic_activity"]
 
 # The sidebar's "near my branch" chip filters zones within this many minutes.
 NEAR_BRANCH_MINUTES = 15
@@ -264,7 +265,7 @@ class AssistantContext(BaseModel):
     """What the user is looking at, so the agent can default to it."""
 
     branch: str | None = None
-    inclusion_weight: float = Field(0.4, ge=0, le=1)
+    inclusion_weight: float = Field(0, ge=0, le=1)
     max_minutes: float | None = Field(None, gt=0, le=MAX_TRAVEL_MINUTES)
     layer: MapLayer | None = None
     selected_zone: str | None = None  # h3 of the zone card the user has open
@@ -521,17 +522,31 @@ class ActivityIn(BaseModel):
     notes: str | None = Field(None, max_length=500)
 
 
+class TeamMembershipIn(BaseModel):
+    user_id: int
+    starts_on: date
+    ends_on: date
+
+
+class TeamIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    memberships: list[TeamMembershipIn]
+
+
 class TeamOut(BaseModel):
     id: int
     name: str
     branch: str
     members: list[UserOut]
+    memberships: list[TeamMembershipIn] = []
 
 
 class AssignmentIn(BaseModel):
     h3: str = Field(min_length=15, max_length=15)
     team_id: int | None = None
     advisor_id: int | None = None
+    starts_on: date
+    ends_on: date
 
 
 class AssignmentOut(BaseModel):
@@ -545,11 +560,14 @@ class AssignmentOut(BaseModel):
     advisor_name: str | None
     assigned_at: datetime
     prospects: int = 0
+    starts_on: date
+    ends_on: date
 
 
 class AssignmentsResponse(BaseModel):
     assignments: list[AssignmentOut]
     teams: list[TeamOut]
+    advisors: list[UserOut] = []
 
 
 class Progress(BaseModel):

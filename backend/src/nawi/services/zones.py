@@ -65,11 +65,12 @@ def at_branch(record: ZoneRecord, branch: str | None) -> ZoneRecord:
     return record.model_copy(update={"minutes_to_branch": record.minutes_by_branch[found]})
 
 
-def to_zone(record: ZoneRecord, inclusion_weight: float) -> Zone:
+def to_zone(record: ZoneRecord, inclusion_weight: float, activity: int | None = None) -> Zone:
     return Zone(
         **record.model_dump(),
         priority=priority(record, inclusion_weight),
         certainty=certainty(record),
+        economic_activity=activity,
     )
 
 
@@ -107,9 +108,14 @@ def unprofitable_reason(record: ZoneRecord) -> Literal["saturated", "inclusion"]
 
 
 def list_zones(repo: ZoneRepository, filters: ZoneFilters) -> ZonesResponse:
+    activity = {r.h3: e.businesses for r, e in repo.records_with_extras()}
     records = [at_branch(r, filters.branch) for r in repo.records()]
     zones = sorted(
-        (to_zone(r, filters.inclusion_weight) for r in records if _matches(r, filters)),
+        (
+            to_zone(r, filters.inclusion_weight, activity.get(r.h3))
+            for r in records
+            if _matches(r, filters)
+        ),
         key=lambda z: z.priority,
         reverse=True,
     )[: filters.limit]
@@ -125,7 +131,7 @@ def list_zones(repo: ZoneRepository, filters: ZoneFilters) -> ZonesResponse:
             if reason is None:
                 hidden += 1
             else:
-                zone = to_zone(r, filters.inclusion_weight)
+                zone = to_zone(r, filters.inclusion_weight, activity.get(r.h3))
                 unprofitable.append(UnprofitableZone(**zone.model_dump(), reason=reason))
     return ZonesResponse(
         source=repo.source,
@@ -146,17 +152,19 @@ def list_zones(repo: ZoneRepository, filters: ZoneFilters) -> ZonesResponse:
 def ranking_page(repo: ZoneRepository, request: RankingPageRequest) -> RankingPage:
     """Return only the requested ranking slice after applying every visible list filter."""
     filters = request.filters.model_copy(update={"only_profitable": True, "limit": None})
+    activity = {r.h3: e.businesses for r, e in repo.records_with_extras()}
     allowed = set(request.allowed_h3) if request.allowed_h3 is not None else None
     records = (at_branch(record, filters.branch) for record in repo.records())
     ranked = (
-        to_zone(record, filters.inclusion_weight) for record in records if _matches(record, filters)
+        to_zone(record, filters.inclusion_weight, activity.get(record.h3))
+        for record in records
+        if _matches(record, filters)
     )
     zones = sorted(ranked, key=lambda zone: zone.priority, reverse=True)
     filtered = [
         zone
         for zone in zones
         if (request.district is None or zone.district == request.district)
-        and (not request.no_competition or (zone.competitors or 0) == 0)
         and (not request.high_gap or zone.gap >= 500)
         and (not request.reliable or zone.certainty >= 0.65)
         and (allowed is None or zone.h3 in allowed)
@@ -183,7 +191,7 @@ def get_zone(
         return None
     record, extras = found
     record = at_branch(record, branch)
-    zone = to_zone(record, inclusion_weight)
+    zone = to_zone(record, inclusion_weight, extras.businesses)
     products, actions, product_reasons, action_reasons = recommend(
         DEFAULT_CATALOG if catalog is None else catalog, record, extras, zone.certainty
     )

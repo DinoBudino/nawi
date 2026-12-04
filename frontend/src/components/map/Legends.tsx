@@ -48,7 +48,7 @@ export function Legends({ metric, branches, unprofitable = [] }: Props) {
               </li>
             )}
             {unprofitable.some((z) => z.reason === 'inclusion') && (
-              <li title="Brecha grande y cerca de una agencia, pero margen negativo: inclusión o crédito con apoyo">
+              <li title="Brecha grande y cerca de una tienda, pero margen negativo: inclusión o crédito con apoyo">
                 <i style={{ background: 'transparent', border: `2px dashed rgb(${INCLUSION_LINE.join(',')})` }} />
                 Inclusión (margen negativo)
               </li>
@@ -58,7 +58,7 @@ export function Legends({ metric, branches, unprofitable = [] }: Props) {
       )}
       {roles.length > 0 && (
         <div className="group">
-          <span className="sec">Agencias</span>
+          <span className="sec">Tiendas</span>
           <ul className="legend-branches">
             {roles.map((role) => (
               <li key={role} title={BRANCH_ROLES[role].description}>

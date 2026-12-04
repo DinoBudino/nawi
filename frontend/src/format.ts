@@ -20,7 +20,7 @@ const CSV_COLUMNS: [keyof Zone, string][] = [
   ['name', 'zona'],
   ['district', 'distrito'],
   ['h3', 'h3'],
-  ['minutes_to_branch', 'minutos_agencia'],
+  ['minutes_to_branch', 'minutos_tienda'],
   ['gap', 'brecha_clientes'],
   ['annual_margin', 'margen_anual_soles'],
   ['potential_p10', 'potencial_p10'],

@@ -13,8 +13,6 @@ type Props = {
 }
 
 export function ZoneCard({ zone, compareWith, onCompare, onClose, onOpenDetail, pending = false, action }: Props) {
-  const competitors =
-    zone.competitors === null ? 's/d' : `${zone.competitors} ${zone.competitors === 1 ? 'punto' : 'puntos'}`
   return (
     <div className="card pop" role="dialog" aria-label={`Ficha de ${zone.name}`} aria-busy={pending || undefined}>
       <div className="between top">
@@ -35,7 +33,7 @@ export function ZoneCard({ zone, compareWith, onCompare, onClose, onOpenDetail, 
         <b>~{formatNumber(zone.potential_p50)} clientes</b>
       </div>
       <div className="kv">
-        <span title="Crédito de microfinanzas de todo el sistema repartido por población y cercanía a puntos financieros. No es la cartera de la Caja.">
+        <span title="Indicador agregado del sistema financiero (SBS); no identifica clientes ni reemplaza el RCC.">
           Ya atendidos
         </span>
         <b>{formatNumber(zone.served)}</b>
@@ -49,12 +47,6 @@ export function ZoneCard({ zone, compareWith, onCompare, onClose, onOpenDetail, 
         <b>{formatMargin(zone.annual_margin)} / año</b>
       </div>
       <div className="kv">
-        <span title="Bancos y cajeros de otras entidades a menos de 1 km (OpenStreetMap)">
-          Competencia a 1 km (OSM)
-        </span>
-        <b>{competitors}</b>
-      </div>
-      <div className="kv">
         <span title="Potencial alcanzable según 40 modelos reentrenados: percentiles 10 y 90">
           Rango del potencial (p10–p90)
         </span>
@@ -66,13 +58,13 @@ export function ZoneCard({ zone, compareWith, onCompare, onClose, onOpenDetail, 
       {zone.suggested_products[0] && (
         <div className="kv center">
           <span>
-            Producto sugerido <em className="tag">catálogo</em>
+            Producto sugerido <em className="tag">criterios</em>
           </span>
           <span className="chip on sm">{zone.suggested_products[0]}</span>
         </div>
       )}
       {zone.suggested_products[0] && zone.product_reasons[zone.suggested_products[0]] && (
-        <span className="why right">Por catálogo: {zone.product_reasons[zone.suggested_products[0]]}</span>
+        <span className="why right">Por criterios: {zone.product_reasons[zone.suggested_products[0]]}</span>
       )}
       <div className="row">
         <button className="btn primary grow" onClick={onOpenDetail} disabled={pending}>

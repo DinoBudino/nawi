@@ -66,6 +66,19 @@ def current_scope(user: UserDep) -> Scope:
 ScopeDep = Annotated[Scope, Depends(current_scope)]
 
 
+def scoped_repositories(
+    scope: ScopeDep, repos: Annotated[Repositories, Depends(get_repositories)]
+) -> Repositories:
+    from nawi.repositories.scoped import ScopedCatalog, ScopedZones
+
+    return Repositories(
+        ScopedZones(repos.zones, scope), repos.branches, ScopedCatalog(repos.catalog)
+    )
+
+
+ReposDep = Annotated[Repositories, Depends(scoped_repositories)]
+
+
 def require_role(*roles: str):
     """Dependency that lets only these roles through (403 otherwise)."""
 

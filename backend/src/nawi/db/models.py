@@ -19,6 +19,7 @@ from typing import Any
 from geoalchemy2 import Geometry
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     MetaData,
@@ -322,6 +323,8 @@ class TeamMember(Base):
     user_id: Mapped[int] = mapped_column(
         ForeignKey("app.users.id", ondelete="CASCADE"), primary_key=True
     )
+    starts_on: Mapped[date] = mapped_column(Date, primary_key=True, server_default="1970-01-01")
+    ends_on: Mapped[date] = mapped_column(Date, server_default="9999-12-31")
 
 
 class ZoneAssignment(Base):
@@ -343,6 +346,9 @@ class ZoneAssignment(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     active: Mapped[bool] = mapped_column(server_default="true")
+
+    starts_on: Mapped[date] = mapped_column(Date, server_default="1970-01-01")
+    ends_on: Mapped[date] = mapped_column(Date, server_default="9999-12-31")
 
 
 class Goal(Base):

@@ -140,7 +140,7 @@ export function PlanCard({ plan: initial, onSelect }: Props) {
         </div>
         {error && <p className="error">{error}</p>}
         <p className="note small">
-          Las zonas van por orden de prioridad. Por validar con la agencia en el piloto.
+          Las zonas van por orden de prioridad. Por validar con la tienda en el piloto.
         </p>
       </div>
     </div>

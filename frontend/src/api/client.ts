@@ -6,6 +6,9 @@ import type {
   Activity,
   ActivityIn,
   Assignment,
+  AssignmentInput,
+  Team,
+  TeamInput,
   AssignmentsResponse,
   AssistantContext,
   AssistantResponse,
@@ -120,9 +123,11 @@ export const api = {
   recordActivity: (body: ActivityIn) => request<Activity>('/api/activities', json('POST', body)),
   activities: (limit = 50) => request<Activity[]>(`/api/activities${query({ limit })}`),
   assignments: () => request<AssignmentsResponse>('/api/assignments'),
-  assign: (body: { h3: string; team_id?: number | null; advisor_id?: number | null }) =>
+  assign: (body: AssignmentInput) =>
     request<Assignment>('/api/assignments', json('POST', body)),
   unassign: (id: number) => request<void>(`/api/assignments/${id}`, { method: 'DELETE' }),
+  editAssignment: (id: number, body: AssignmentInput) => request<Assignment>(`/api/assignments/${id}`, json('PUT', body)),
+  saveTeam: (id: number | null, body: TeamInput) => request<Team>(id === null ? '/api/teams' : `/api/teams/${id}`, json(id === null ? 'POST' : 'PUT', body)),
   progress: (period?: string | null) => request<ProgressResponse>(`/api/progress${query({ period })}`),
   zoneBusinesses: (h3: string) => request<BusinessesResponse>(`/api/zones/${encodeURIComponent(h3)}/businesses`),
   unplacedBusinesses: (h3: string) =>

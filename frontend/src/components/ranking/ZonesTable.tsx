@@ -6,7 +6,7 @@ import { formatMargin, formatMinutes, formatNumber } from '../../format'
 import { normalize } from '../../text'
 import { CloseIcon, FileCsvIcon } from '../icons'
 
-type SortKey = 'priority' | 'name' | 'minutes' | 'gap' | 'margin' | 'certainty' | 'competitors'
+type SortKey = 'priority' | 'name' | 'minutes' | 'gap' | 'margin' | 'certainty'
 
 const COLUMNS: { key: SortKey; label: string; numeric: boolean }[] = [
   { key: 'priority', label: '#', numeric: true },
@@ -15,7 +15,6 @@ const COLUMNS: { key: SortKey; label: string; numeric: boolean }[] = [
   { key: 'gap', label: 'Brecha', numeric: true },
   { key: 'margin', label: 'Margen/año', numeric: true },
   { key: 'certainty', label: 'Certeza', numeric: true },
-  { key: 'competitors', label: 'Competencia', numeric: true },
 ]
 
 const VALUE: Record<SortKey, (z: Zone) => number | string> = {
@@ -25,11 +24,10 @@ const VALUE: Record<SortKey, (z: Zone) => number | string> = {
   gap: (z) => z.gap,
   margin: (z) => z.annual_margin,
   certainty: (z) => z.certainty,
-  competitors: (z) => z.competitors ?? 0,
 }
 
 // Natural first direction: best first (more gap, margin, certainty; less time, competition).
-const ASCENDING_FIRST: SortKey[] = ['name', 'minutes', 'competitors']
+const ASCENDING_FIRST: SortKey[] = ['name', 'minutes']
 
 type Props = {
   zones: Zone[]
@@ -131,14 +129,13 @@ export function ZonesTable({ zones, selected, onSelect, onClose, onExport }: Pro
                   <td className="n">
                     <span className={`level ${certaintyLabel(z.certainty).toLowerCase()}`}>{certaintyLabel(z.certainty)}</span>
                   </td>
-                  <td className="n">{z.competitors === null ? 's/d' : z.competitors === 0 ? 'Ninguna' : z.competitors}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {rows.length === 0 && <p className="small empty">Ninguna zona coincide con «{search}».</p>}
         </div>
-        <span className="small">Clic en una fila para verla en el mapa. Brecha en clientes; competencia: bancos y cajeros a 1 km.</span>
+        <span className="small">Clic en una fila para verla en el mapa. Brecha en clientes.</span>
       </div>
     </div>,
     document.body,

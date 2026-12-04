@@ -46,7 +46,7 @@ def _plan_suggestions(plan: dict[str, Any], branch: str | None, nearby: bool) ->
     if nearby:  # already limited to nearby zones: offer the wider plan
         out.append("Arma el plan con zonas de toda la ciudad")
     else:
-        near = f"de {branch}" if branch else "de mi agencia"
+        near = f"de {branch}" if branch else "de mi tienda"
         out.append(f"Arma el plan solo con zonas a menos de {NEAR_BRANCH_MINUTES} min {near}")
     return out
 
@@ -56,7 +56,7 @@ def _single_zone_suggestions(zone: dict[str, Any]) -> list[str]:
     if not zone.get("is_profitable", True):
         return [
             f"¿Por qué {name} no es rentable?",
-            "¿Qué zonas rentables hay cerca de mi agencia?",
+            "¿Qué zonas rentables hay cerca de mi tienda?",
             "Arma el plan de captación de la semana",
         ]
     return [
@@ -67,6 +67,8 @@ def _single_zone_suggestions(zone: dict[str, Any]) -> list[str]:
 
 
 def _ranking_suggestions(zones: list[dict[str, Any]]) -> list[str]:
+    if not zones:
+        return ["Arma el plan de captación de la semana"]
     first = zones[0]["name"]
     out = [f"¿Por qué {first} es la primera?"]
     if len(zones) >= 2:
@@ -110,7 +112,7 @@ def follow_ups(run: AgentRun) -> list[str]:
         out = _view_suggestions(run)
     else:
         out = [
-            "¿Qué zonas tienen más brecha cerca de mi agencia?",
+            "¿Qué zonas tienen más brecha cerca de mi tienda?",
             "Arma el plan de captación de la semana",
         ]
     return list(dict.fromkeys(out))[:MAX_SUGGESTIONS]

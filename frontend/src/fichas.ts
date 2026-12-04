@@ -27,7 +27,7 @@ function sheet(z: ZoneDetail, rank: number | null): string {
   <section class="sheet">
     <p class="eyebrow">Ficha de zona${rank ? ` · puesto ${rank} del ranking` : ''}</p>
     <h1>${escape(z.name)}</h1>
-    <p class="sub">${escape(z.district)} · ${formatMinutes(z.minutes_to_branch)} de la agencia</p>
+    <p class="sub">${escape(z.district)} · ${formatMinutes(z.minutes_to_branch)} de la tienda</p>
     <div class="kpis">
       <div><small>Brecha</small><b>~${formatNumber(z.gap)}</b><em>clientes no atendidos</em></div>
       <div><small>Margen ajustado</small><b>${formatMargin(z.annual_margin)}</b><em>por año</em></div>
@@ -37,12 +37,11 @@ function sheet(z: ZoneDetail, rank: number | null): string {
       <tr><td>Ya atendidos</td><td>${formatNumber(z.served)}</td></tr>
       <tr><td>Población</td><td>${z.population === null ? 's/d' : formatNumber(z.population)}</td></tr>
       <tr><td>Negocios</td><td>${z.businesses === null ? 's/d' : formatNumber(z.businesses)}</td></tr>
-      <tr><td>Competencia a 1 km</td><td>${z.competitors ?? 's/d'} bancos/cajeros</td></tr>
     </table>
     <h2>Por qué tiene esta prioridad</h2><ul>${drivers}</ul>
-    <h2>Productos sugeridos · catálogo de la Caja</h2><ul>${products}</ul>
-    ${actions ? `<h2>Acciones de captación · catálogo de la Caja</h2><ol>${actions}</ol>` : ''}
-    <p class="rule">Productos y acciones salen de los criterios del catálogo de la Caja, no del modelo.</p>
+    <h2>Productos sugeridos · criterios de la Caja</h2><ul>${products}</ul>
+    ${actions ? `<h2>Acciones de captación · criterios de la Caja</h2><ol>${actions}</ol>` : ''}
+    <p class="rule">Productos y acciones salen de los criterios de la Caja, no del modelo.</p>
   </section>`
 }
 

@@ -1,21 +1,18 @@
 import { useEffect, useRef } from 'react'
 import type { Branch, Zone } from '../../api'
 import {
-  DEFAULT_DISTANCE,
   DISTANCE_PRESETS,
   MAX_DISTANCE,
   MIN_DISTANCE,
-  MIN_GAP,
   clampDistance,
   distanceLabel,
-  NO_FILTERS,
-  activeFilters,
   type Distance,
   type ZoneFilterState,
 } from '../../filters'
 import type { MapMetric } from '../map/metrics'
 import { METRICS } from '../map/metrics'
-import { ClockIcon, DownloadIcon, EraserIcon, FileCsvIcon, FilePdfIcon, FilterIcon, LayersIcon, PinIcon, ResetIcon, StoreIcon } from '../icons'
+import { ClockIcon, DownloadIcon, EraserIcon, FileCsvIcon, FilePdfIcon, LayersIcon, PinIcon, StoreIcon } from '../icons'
+import { useSession } from '../../session'
 import { Combobox } from './Combobox'
 import { LayerSelector } from './LayerSelector'
 import { Popover } from './Popover'
@@ -48,30 +45,16 @@ type Props = {
   onClearAll: () => void
   /** Whether anything differs from how the map opened. */
   changed: boolean
+  initialBranch: string | null
+  initialDistance: Distance
+  initialWeight: number
 }
-
-const TOGGLES: { key: 'noCompetition' | 'highGap' | 'reliable'; label: string; help: string }[] = [
-  {
-    key: 'noCompetition',
-    label: 'Sin competencia cerca',
-    help: 'Zonas sin bancos ni cajeros de otras entidades a 1 km a la redonda.',
-  },
-  {
-    key: 'highGap',
-    label: `Mucha brecha (≥ ${MIN_GAP})`,
-    help: `Zonas con al menos ${MIN_GAP} clientes potenciales que hoy nadie atiende (la «brecha»).`,
-  },
-  {
-    key: 'reliable',
-    label: 'Estimación confiable',
-    help: 'Zonas donde el rango de la estimación (p10–p90) es estrecho, así que las cifras son más firmes. No implica más prioridad.',
-  },
-]
 
 const ALL_BRANCHES = '' // the API then measures minutes from the nearest branch
 
 /** Everything that narrows or changes the map, in one bar above it: search first. */
 export function FilterBar(props: Props) {
+  const canChooseTerritory = useSession().user.role === 'jefe_zonal'
   const barRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const bar = barRef.current
@@ -87,22 +70,32 @@ export function FilterBar(props: Props) {
     }
   }, [])
   const { filters, onFiltersChange, branch, branches, distance } = props
-  // What differs from the starting view (the agency's default distance does not count).
-  const count = activeFilters(filters) + Number(distance !== DEFAULT_DISTANCE)
-  const reset = () => {
-    onFiltersChange(NO_FILTERS)
-    props.onDistanceChange(DEFAULT_DISTANCE)
-  }
   const branchNames = branches.map((b) => b.name)
   if (branch && !branchNames.includes(branch)) branchNames.unshift(branch) // before the list loads
 
   const layer = METRICS.find((m) => m.id === props.metric)
+  const changes: { label: string; value: string; reset: string }[] = []
+  if (filters.district) changes.push({ label: 'Distrito', value: filters.district, reset: 'Todos los distritos' })
+  if (branch !== props.initialBranch) changes.push({
+    label: 'Tienda', value: branch ?? 'Todas las tiendas', reset: props.initialBranch ?? 'Todas las tiendas',
+  })
+  if (distance !== props.initialDistance) changes.push({
+    label: 'Tiempo de viaje', value: distanceLabel(distance), reset: distanceLabel(props.initialDistance),
+  })
+  if (props.metric !== 'priority') changes.push({
+    label: 'Visualizar por', value: layer?.label ?? props.metric, reset: 'Prioridad',
+  })
+  if (props.inclusionWeight !== props.initialWeight) changes.push({
+    label: 'Priorizar por', value: `${Math.round(props.inclusionWeight * 100)} % inclusión`,
+    reset: `${Math.round(props.initialWeight * 100)} % inclusión`,
+  })
+  const clearDescription = changes.map((c) => `${c.label}: ${c.value} → ${c.reset}`).join('; ')
 
   return (
     <section ref={barRef} className="filterbar" aria-label="Filtros del mapa">
       <div className="fb-row">
         <span className="fb-title">Filtros:</span>
-        <Combobox
+        {canChooseTerritory && <Combobox
           icon={<PinIcon size={16} />}
           label="Distrito"
           searchable
@@ -112,74 +105,31 @@ export function FilterBar(props: Props) {
             { value: '', label: 'Todos los distritos' },
             ...props.districts.map((d) => ({ value: d, label: d })),
           ]}
-        />
-        <Combobox
+        />}
+        {canChooseTerritory && <Combobox
           icon={<StoreIcon size={16} />}
-          label="Agencia"
+          label="Tienda"
           searchable
           value={branch ?? ALL_BRANCHES}
           onChange={(v) => props.onBranchChange(v || null)}
           options={[
-            { value: ALL_BRANCHES, label: 'Todas las agencias', hint: 'la más cercana' },
+            { value: ALL_BRANCHES, label: 'Todas las tiendas', hint: 'la más cercana' },
             ...branchNames.map((name) => ({
               value: name,
               label: name,
               hint: branches.find((b) => b.name === name)?.is_pilot ? 'tienda piloto' : undefined,
             })),
           ]}
-        />
+        />}
         <Popover
           icon={<ClockIcon size={16} />}
           label={distanceLabel(distance)}
           width={320}
-          title="Tiempo de viaje del asesor desde la agencia (máximo 2 h 30 min)"
+          title="Tiempo de viaje del asesor desde la tienda (máximo 2 h 30 min)"
         >
           <TravelTime value={distance} onChange={props.onDistanceChange} />
         </Popover>
         <span className="fb-sep" aria-hidden />
-        <Popover
-          icon={<FilterIcon size={16} />}
-          label="Criterios"
-          badge={count}
-          width={360}
-          title="Mostrar solo las zonas que cumplan estos criterios"
-        >
-          <section className="pop-section">
-            <span className="sec">Mostrar solo zonas con…</span>
-            <ul className="toggle-list">
-              {TOGGLES.map((t) => (
-                <li key={t.key}>
-                  <button
-                    className="toggle-row"
-                    role="switch"
-                    aria-checked={filters[t.key]}
-                    onClick={() => onFiltersChange({ ...filters, [t.key]: !filters[t.key] })}
-                  >
-                    <span className={`toggle ${filters[t.key] ? 'on' : ''}`}>
-                      <i />
-                    </span>
-                    <span>
-                      <b>{t.label}</b>
-                      <span>{t.help}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <span className="small note">
-            Se colorean las zonas con margen esperado positivo. En gris, mercados saturados; con borde punteado, mucha
-            brecha pero margen negativo (candidatas para inclusión). Ninguna entra al ranking.
-            {props.hiddenUnprofitable
-              ? ` ${props.hiddenUnprofitable} zonas no rentables pequeñas o lejanas no se muestran.`
-              : ''}
-          </span>
-          {count > 0 && (
-            <button className="btn ghost tool reset-btn" onClick={reset}>
-              <ResetIcon size={14} /> Restablecer filtros · {count}
-            </button>
-          )}
-        </Popover>
         <Popover
           icon={<LayersIcon size={16} />}
           label="Capa"
@@ -193,9 +143,11 @@ export function FilterBar(props: Props) {
           className="btn ghost tool clear-btn"
           onClick={props.onClearAll}
           disabled={!props.changed}
-          title="Quitar los filtros y volver a la vista inicial del mapa"
+          title={changes.length ? `Limpiar estos cambios: ${clearDescription}` : 'No hay cambios que limpiar'}
+          aria-describedby="map-filter-changes"
         >
           <EraserIcon size={16} /> Limpiar
+          {changes.length > 0 && <span className="count-badge">{changes.length}</span>}
         </button>
 
         <div className="fb-export">
@@ -241,6 +193,22 @@ export function FilterBar(props: Props) {
           </Popover>
         </div>
       </div>
+      <div id="map-filter-changes" className="map-filter-changes" aria-live="polite">
+        <span className="small">Solo zonas con estimación confiable · Condición fija, no se elimina con «Limpiar».</span>
+        {changes.length ? (
+          <>
+            <span className="small">Cambios aplicados · «Limpiar» restablece:</span>
+            <ul>
+              {changes.map((c) => (
+                <li key={`${c.label}-${c.value}`}>
+                  <strong>{c.label}: {c.value}</strong>
+                  <span>Al limpiar: {c.reset}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : <span className="small">Vista inicial · No hay cambios que limpiar.</span>}
+      </div>
     </section>
   )
 }
@@ -250,7 +218,7 @@ function TravelTime({ value, onChange }: { value: Distance; onChange: (d: Distan
   const minutes = value ?? MAX_DISTANCE
   return (
     <section className="pop-section travel">
-      <span className="sec">Tiempo de viaje desde la agencia</span>
+      <span className="sec">Tiempo de viaje desde la tienda</span>
       <div className="chips">
         {DISTANCE_PRESETS.map((d) => (
           <button key={d} className={`chip ${value === d ? 'on' : ''}`} onClick={() => onChange(d)}>

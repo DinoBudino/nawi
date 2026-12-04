@@ -8,7 +8,7 @@ export type BranchRole = 'pilot' | 'control' | 'other'
 export const BRANCH_ROLES: Record<BranchRole, { color: Rgba; label: string; description: string }> = {
   pilot: { color: [230, 0, 0, 255], label: 'Tienda piloto', description: 'usaría Ñawi en el piloto' },
   control: { color: [29, 29, 29, 255], label: 'Grupo de control', description: 'sigue trabajando como hoy, para comparar' },
-  other: { color: [128, 128, 128, 255], label: 'Otra agencia', description: 'fuera del piloto' },
+  other: { color: [128, 128, 128, 255], label: 'Otra tienda', description: 'fuera del piloto' },
 }
 
 export function branchRole(branch: Branch): BranchRole {

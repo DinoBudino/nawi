@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, type Role } from './api'
+import { type Role } from './api'
 import App from './App'
 import { TopBar, type NavItem } from './components/TopBar'
 import { useSession } from './session'
@@ -19,17 +19,14 @@ const NAV: Record<Role, NavItem[]> = {
   ],
   lider: [
     { id: 'mapa', label: 'Mapa' },
-    { id: 'asignaciones', label: 'Asignaciones' },
+    { id: 'asignaciones', label: 'Gestión de asesores' },
     { id: 'equipo', label: 'Avance del equipo' },
-    { id: 'potenciales', label: 'Potenciales' },
     { id: 'cartera', label: 'Cartera' },
   ],
   jefe_zonal: [
     { id: 'mapa', label: 'Mapa' },
     { id: 'tiendas', label: 'Avance por tienda' },
     { id: 'potenciales', label: 'Potenciales' },
-    { id: 'cartera', label: 'Cartera' },
-    { id: 'asignaciones', label: 'Asignaciones' },
   ],
 }
 
@@ -49,20 +46,12 @@ export function Shell({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: (
   }, [])
   useEffect(() => {
     const onHash = () => setView(viewFromHash(nav))
+    onHash()
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [nav])
 
-  // An advisor's map shows only the zones handed to them (or their team).
-  const [myZones, setMyZones] = useState<Set<string> | null>(null)
   const [assignVersion, setAssignVersion] = useState(0)
-  useEffect(() => {
-    if (user.role !== 'asesor') return
-    api
-      .assignments()
-      .then((r) => setMyZones(new Set(r.assignments.map((a) => a.h3))))
-      .catch(() => setMyZones(new Set()))
-  }, [user.role, assignVersion])
 
   // A branch leader assigns from the zone card on the map.
   const [assigning, setAssigning] = useState<string | null>(null)
@@ -89,8 +78,6 @@ export function Shell({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: (
           nav={nav}
           view={view}
           onNavigate={navigate}
-          onlyZones={view === 'zonas' ? (myZones ?? new Set()) : null}
-          defaultDistance={view === 'zonas' ? null : undefined}
           zoneAction={zoneAction}
         />
         {modal}
@@ -105,7 +92,7 @@ export function Shell({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: (
         {view === 'cartera' && <PortfolioView />}
         {(view === 'avance' || view === 'equipo' || view === 'tiendas') && <ProgressView />}
         {view === 'potenciales' && <ProspectsView />}
-        {view === 'asignaciones' && <AssignmentsView version={assignVersion} onChanged={assigned} />}
+        {view === 'asignaciones' && user.role === 'lider' && <AssignmentsView version={assignVersion} onChanged={assigned} />}
       </main>
       {modal}
     </div>

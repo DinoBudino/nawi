@@ -16,7 +16,7 @@ DRIVER_TEXT = {
     "population_density": "alta densidad de población",
     "unbanked_businesses": "muchos negocios sin crédito formal",
     "competitor_offices": "poca oferta financiera cercana",
-    "minutes_to_branch": "buen acceso desde la agencia",
+    "minutes_to_branch": "buen acceso desde la tienda",
     "delinquency_rate": "mora de la zona",
     "built_up_growth": "crecimiento urbano reciente",
     "income_per_capita": "ingresos por habitante altos",
@@ -25,7 +25,7 @@ DRIVER_TEXT = {
 }
 DRIVER_AGAINST = {
     "competitor_offices": "mucha competencia cerca",
-    "minutes_to_branch": "lejanía de la agencia",
+    "minutes_to_branch": "lejanía de la tienda",
     "delinquency_rate": "mora de la zona",
     "unbanked_businesses": "pocos negocios sin crédito",
     "population_density": "baja densidad de población",
@@ -82,7 +82,7 @@ def _search(run: AgentRun, text: str) -> tuple[str, list[str]]:
     run.call("locate_branch")
     found = run.call("find_zones", limit=6, max_minutes=max_minutes, inclusion_weight=weight)
     zones: list[dict[str, Any]] = found["zones"]
-    within = f" a ≤ {max_minutes:g} min de tu agencia" if max_minutes else ""
+    within = f" a ≤ {max_minutes:g} min de tu tienda" if max_minutes else ""
     if not zones:
         return f"No encontré zonas rentables{within}. Prueba ampliar el tiempo de acceso.", []
 
@@ -123,7 +123,7 @@ def _explain(run: AgentRun, zone: dict[str, Any]) -> tuple[str, list[str]]:
     up = [DRIVER_TEXT[d["feature"]] for d in detail["drivers"] if d["contribution"] > 0][:3]
     down = [DRIVER_AGAINST[d["feature"]] for d in detail["drivers"] if d["contribution"] < 0][:2]
     access = (
-        f", ~{detail['minutes_to_branch']:g} min de la agencia"
+        f", ~{detail['minutes_to_branch']:g} min de la tienda"
         if detail["minutes_to_branch"]
         else ""
     )
@@ -149,9 +149,9 @@ def _explain(run: AgentRun, zone: dict[str, Any]) -> tuple[str, list[str]]:
     )
     if detail["suggested_products"]:
         product = detail["suggested_products"][0].lower()
-        answer += f" Producto sugerido (según el catálogo): {product}."
+        answer += f" Producto sugerido (según los criterios): {product}."
     answer += _synthetic_note(run)
-    return answer, [PLAN_SUGGESTION, "Zonas a ≤ 15 min de mi agencia con alta brecha"]
+    return answer, [PLAN_SUGGESTION, "Zonas a ≤ 15 min de mi tienda con alta brecha"]
 
 
 def _compare(run: AgentRun, a: dict[str, Any], b: dict[str, Any]) -> tuple[str, list[str]]:

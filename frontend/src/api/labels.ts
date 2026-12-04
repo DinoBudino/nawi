@@ -5,7 +5,7 @@ export const DRIVER_LABELS: Record<DriverFeature, string> = {
   population_density: 'Densidad de población',
   unbanked_businesses: 'Negocios sin crédito formal',
   competitor_offices: 'Oficinas de la competencia',
-  minutes_to_branch: 'Acceso desde la agencia',
+  minutes_to_branch: 'Acceso desde la tienda',
   delinquency_rate: 'Mora de la zona',
   built_up_growth: 'Crecimiento urbano',
   income_per_capita: 'Ingreso por habitante',

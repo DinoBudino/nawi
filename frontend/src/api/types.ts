@@ -36,6 +36,7 @@ export type Zone = {
   outline?: [number, number][] | null
   priority: number
   certainty: number
+  economic_activity: number | null
 }
 
 export type ZoneDetail = Zone & {
@@ -81,8 +82,6 @@ export type ZonesResponse = {
 export type RankingPageQuery = {
   filters: ZoneFilters
   district: string | null
-  no_competition: boolean
-  high_gap: boolean
   reliable: boolean
   allowed_h3: string[] | null
 }
@@ -120,7 +119,7 @@ export type HighlightAction = { action: 'highlight'; h3: string[] }
 export type FocusAction = { action: 'focus'; lat: number; lng: number; zoom: number; label: string }
 export type SelectZoneAction = { action: 'select_zone'; h3: string }
 /** Map layer, mirrors `MapLayer` in schemas.py (`MapMetric` in components/map/metrics.ts). */
-export type MapLayer = 'priority' | 'gap' | 'margin' | 'certainty'
+export type MapLayer = 'priority' | 'gap' | 'margin' | 'economic_activity'
 /** Filter bar changes requested by the assistant; null keeps the current setting. */
 export type SetViewAction = {
   action: 'set_view'
@@ -323,9 +322,14 @@ export type ProspectDetailResponse = {
   activities: Activity[]
 }
 
-export type Team = { id: number; name: string; branch: string; members: User[] }
+export type TeamMembership = { user_id: number; starts_on: string; ends_on: string }
+export type TeamInput = { name: string; memberships: TeamMembership[] }
+export type Team = TeamInput & { id: number; branch: string; members: User[] }
+export type AssignmentInput = { h3: string; team_id?: number | null; advisor_id?: number | null; starts_on: string; ends_on: string }
 
 export type Assignment = {
+  starts_on: string
+  ends_on: string
   id: number
   h3: string
   zone_name: string | null
@@ -338,7 +342,7 @@ export type Assignment = {
   prospects: number
 }
 
-export type AssignmentsResponse = { assignments: Assignment[]; teams: Team[] }
+export type AssignmentsResponse = { assignments: Assignment[]; teams: Team[]; advisors: User[] }
 
 export type Progress = {
   key: string

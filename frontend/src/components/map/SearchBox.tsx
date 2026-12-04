@@ -86,8 +86,8 @@ export function SearchBox({ zones, unprofitable, branches, districts, onPick }: 
         aria-expanded={showList}
         aria-controls={`${id}-list`}
         aria-activedescendant={showList && current ? `${id}-${current.key}` : undefined}
-        aria-label="Buscar zona, distrito o agencia"
-        placeholder="Buscar zona, distrito, agencia…"
+        aria-label="Buscar zona, distrito o tienda"
+        placeholder="Buscar zona, distrito, tienda…"
         autoComplete="off"
         value={query}
         onChange={(e) => {

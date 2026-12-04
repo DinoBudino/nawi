@@ -62,7 +62,7 @@ export function TopBar(props: Props) {
       )}
       {onOpenCatalog && (
         <button className="theme-btn" onClick={onOpenCatalog} title="Productos y acciones que Ñawi recomienda por zona">
-          <BookIcon size={15} /> Catálogo
+          <BookIcon size={15} /> Criterios
         </button>
       )}
       <button

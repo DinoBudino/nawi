@@ -33,7 +33,7 @@ InclusionWeight = Annotated[
 @router.get("")
 def list_zones(
     repos: ReposDep,
-    inclusion_weight: InclusionWeight = 0.4,
+    inclusion_weight: InclusionWeight = 0,
     max_minutes: Annotated[
         float | None, Query(gt=0, le=MAX_TRAVEL_MINUTES, description="Max minutes to branch")
     ] = None,
@@ -64,7 +64,7 @@ def ranking_page(request: RankingPageRequest, repos: ReposDep) -> RankingPage:
 
 @router.get("/{h3}")
 def get_zone(
-    h3: str, repos: ReposDep, inclusion_weight: InclusionWeight = 0.4, branch: Branch = None
+    h3: str, repos: ReposDep, inclusion_weight: InclusionWeight = 0, branch: Branch = None
 ) -> ZoneDetailResponse:
     """Everything shown in a zone's card, including the explanation of its score."""
     zone = zone_service.get_zone(
@@ -82,9 +82,12 @@ H3_CELL = Annotated[str, Path(pattern=r"^[0-9a-f]{15}$")]
 def zone_businesses(
     h3: H3_CELL,
     db: DbDep,
+    repos: ReposDep,
     format: Annotated[Literal["json", "csv"], Query()] = "json",
 ):
     """Active SUNAT businesses placed in the zone, with address and (RUC 10) owner."""
+    if repos.zones.get(h3) is None:
+        raise HTTPException(403, "Zona fuera de tu ámbito")
     data = business_service.zone_businesses(db, h3)
     if format == "csv":
         return Response(
@@ -99,9 +102,12 @@ def zone_businesses(
 def unplaced_businesses(
     h3: H3_CELL,
     db: DbDep,
+    repos: ReposDep,
     format: Annotated[Literal["json", "csv"], Query()] = "json",
 ):
     """Businesses of the zone's district whose address could not be placed on the map."""
+    if repos.zones.get(h3) is None:
+        raise HTTPException(403, "Zona fuera de tu ámbito")
     data = business_service.district_unplaced(db, h3)
     if format == "csv":
         return Response(
@@ -114,9 +120,11 @@ def unplaced_businesses(
 
 @router.post("/{h3}/field-businesses", status_code=201)
 def record_field_business(
-    h3: H3_CELL, body: FieldBusinessIn, db: DbDep, scope: ScopeDep
+    h3: H3_CELL, body: FieldBusinessIn, db: DbDep, scope: ScopeDep, repos: ReposDep
 ) -> FieldBusinessOut:
     """A business found in the field: informal (no RUC), or the owner of a formal one."""
+    if repos.zones.get(h3) is None:
+        raise HTTPException(403, "Zona fuera de tu ámbito")
     return business_service.record_field_business(db, scope, h3, body)
 
 

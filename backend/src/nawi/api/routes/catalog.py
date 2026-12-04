@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Query
 from nawi.api.deps import ReposDep, SettingsDep, require_role
 from nawi.schemas import CatalogItem, CatalogItemIn, CatalogResponse, Coverage
 from nawi.services import zones as zone_service
-from nawi.services.catalog import catalog_fields, coverage
+from nawi.services.catalog import PRODUCT_NAMES, catalog_fields, coverage
 
 # The catalogue is for branch leaders and the zonal head, not advisors.
 CATALOG_ROLES = [require_role("lider", "jefe_zonal")]
@@ -20,6 +20,10 @@ def _check_writable(settings: SettingsDep) -> None:
 
 
 def _check_unique(repos: ReposDep, item: CatalogItemIn, item_id: int | None = None) -> None:
+    if item.kind != "product" or item.name not in PRODUCT_NAMES:
+        raise HTTPException(422, "Selecciona un producto predefinido de la Caja")
+    if any(c.field == "competitors" for c in item.criteria):
+        raise HTTPException(422, "La cercanía de otras entidades no es un criterio")
     taken = {(i.kind, i.name.strip().lower()) for i in repos.catalog.all() if i.id != item_id}
     if (item.kind, item.name.strip().lower()) in taken:
         raise HTTPException(status_code=409, detail=f"Ya existe «{item.name}» en el catálogo")
@@ -42,7 +46,13 @@ def _profitable_zones(repos: ReposDep, branch: str | None):
 def list_catalog(repos: ReposDep, settings: SettingsDep, branch: Branch = None) -> CatalogResponse:
     """Products and capture actions, the zone figures their criteria can use, and how many
     profitable zones each one reaches."""
-    items = repos.catalog.all()
+    items = [
+        i
+        for i in repos.catalog.all()
+        if i.kind == "product"
+        and i.name in PRODUCT_NAMES
+        and not any(c.field == "competitors" for c in i.criteria)
+    ]
     zones = _profitable_zones(repos, branch)
     reach = coverage(items, zones)
     return CatalogResponse(
