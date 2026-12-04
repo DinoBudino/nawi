@@ -5,6 +5,7 @@ import { Modal } from './Modal'
 import { ModalPresence } from './ModalPresence'
 import { AssignModal } from './AssignModal'
 import { Combobox } from '../components/filters/Combobox'
+import { PersonAddIcon, TeamIcon, TrashIcon } from '../components/icons'
 import { formatDate } from './labels'
 import { LoadingState } from './LoadingState'
 
@@ -36,7 +37,7 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
   return <div className="page-grid">
     <section className="page-head"><div><h1>{leader ? 'Gestión de asesores' : 'Asignaciones de zonas'}</h1>
       <p className="small">Equipos y planificación por períodos · {user.branch ?? user.sede}</p></div>
-      {leader && <button className="btn primary" onClick={() => edit()}>Crear equipo</button>}
+      {leader && <button className="btn primary" onClick={() => edit()}><TeamIcon size={17} />Crear equipo</button>}
     </section>
     {error && !team && <p className="error" role="alert">{error}</p>}
     <section className={`card panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}><h2>Equipos</h2>
@@ -82,22 +83,31 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
     </section>
     <ModalPresence open={Boolean(team)}>
     {team && <Modal wide title={team.id ? 'Editar equipo' : 'Crear equipo'} onClose={() => setTeam(null)}>
-      <form onSubmit={(e) => { e.preventDefault(); void run(() => api.saveTeam(team.id, team.value)) }}>
+      <form className="team-form" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveTeam(team.id, team.value)) }}>
         <fieldset disabled={busy}>
           <label className="field">Nombre del equipo<input className="input" required minLength={2} maxLength={80} value={team.value.name} onChange={(e) => setTeam({ ...team, value: { ...team.value, name: e.target.value } })} /></label>
           {team.value.memberships.map((m, i) => {
             const change = (patch: Partial<typeof m>) => setTeam({ ...team, value: { ...team.value, memberships: team.value.memberships.map((x, j) => i === j ? { ...x, ...patch } : x) } })
-            return <div className="row block" key={i}>
-              <Combobox label="Asesor" searchable value={String(m.user_id || '')} onChange={(v) => change({ user_id: Number(v) })}
-                options={(data?.advisors ?? []).map((u) => ({ value: String(u.id), label: u.full_name }))} />
-              <label className="field">Desde<input className="input" type="date" required value={m.starts_on} max={m.ends_on || undefined} onChange={(e) => change({ starts_on: e.target.value })} /></label>
-              <label className="field">Hasta<input className="input" type="date" required value={m.ends_on} min={m.starts_on || undefined} onChange={(e) => change({ ends_on: e.target.value })} /></label>
-              <button type="button" className="btn ghost" onClick={() => setTeam({ ...team, value: { ...team.value, memberships: team.value.memberships.filter((_, j) => i !== j) } })}>Quitar miembro</button>
+            return <div className="team-member" key={i}>
+              <div className="team-fields">
+                <div className="field team-choice">
+                  <span className="label">Asesor</span>
+                  <Combobox label="Asesor" searchable portal value={String(m.user_id || '')} onChange={(v) => change({ user_id: Number(v) })}
+                    options={(data?.advisors ?? []).map((u) => ({ value: String(u.id), label: u.full_name }))} />
+                </div>
+                <label className="field">Desde<input className="input" type="date" required value={m.starts_on} max={m.ends_on || undefined} onChange={(e) => change({ starts_on: e.target.value })} /></label>
+                <label className="field">Hasta<input className="input" type="date" required value={m.ends_on} min={m.starts_on || undefined} onChange={(e) => change({ ends_on: e.target.value })} /></label>
+              </div>
+              <div className="team-member-actions">
+                <button type="button" className="btn danger" onClick={() => setTeam({ ...team, value: { ...team.value, memberships: team.value.memberships.filter((_, j) => i !== j) } })}><TrashIcon size={17} />Quitar miembro</button>
+              </div>
             </div>
           })}
-          <button type="button" className="btn ghost" onClick={() => setTeam({ ...team, value: { ...team.value, memberships: [...team.value.memberships, { user_id: 0, starts_on: '', ends_on: '' }] } })}>Agregar asesor / período</button>
           {error && <p className="error" role="alert">{error}</p>}
-          <button className="btn primary" type="submit" disabled={team.value.memberships.some((m) => !m.user_id)}>Guardar equipo</button>
+          <div className="team-form-actions">
+            <button type="button" className="btn ghost" onClick={() => setTeam({ ...team, value: { ...team.value, memberships: [...team.value.memberships, { user_id: 0, starts_on: '', ends_on: '' }] } })}><PersonAddIcon size={17} />Agregar asesor / período</button>
+            <button className="btn primary" type="submit" disabled={team.value.memberships.some((m) => !m.user_id)}>Guardar equipo</button>
+          </div>
         </fieldset>
       </form>
     </Modal>}

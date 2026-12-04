@@ -839,20 +839,30 @@ input.search[type='date'], input.search[type='number'] { min-width: 0; color: va
 .assign-form { display: flex; flex-direction: column; gap: 16px; }
 .assign-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
 .assign-fields .field { min-width: 0; }
-.assign-choice .popover-wrap.combo { width: 100%; max-width: none; flex: none; }
+.assign-choice .popover-wrap.combo, .team-choice .popover-wrap.combo { width: 100%; max-width: none; flex: none; }
 .assign-new .assign-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .assign-new .assign-choice { grid-column: 1 / -1; }
 .assign-actions { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.assign-actions .btn.danger { background: var(--loss-bg); color: var(--loss); border: 1px solid var(--loss); }
-.assign-actions .btn.danger:not(:disabled):hover { filter: brightness(0.94); }
+.assign-actions .btn.danger, .team-member-actions .btn.danger { background: var(--loss-bg); color: var(--loss); border: 1px solid var(--loss); }
+.assign-actions .btn.danger:not(:disabled):hover, .team-member-actions .btn.danger:not(:disabled):hover { filter: brightness(0.94); }
 .assign-actions .btn.primary { margin-left: auto; }
+.team-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.team-member { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.team-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.team-fields .field { min-width: 0; }
+.team-member-actions, .team-form-actions { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.team-form-actions { justify-content: space-between; }
 @media (max-width: 680px) {
   .assign-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .assign-choice { grid-column: 1 / -1; }
+  .team-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .team-choice { grid-column: 1 / -1; }
 }
 @media (max-width: 420px) {
   .assign-fields { grid-template-columns: minmax(0, 1fr); }
   .assign-actions .btn { width: 100%; }
+  .team-fields { grid-template-columns: minmax(0, 1fr); }
+  .team-form-actions .btn { width: 100%; }
 }
 
 .goal { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
