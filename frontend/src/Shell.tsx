@@ -66,9 +66,9 @@ export function Shell({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: (
   }, [user.role, assignVersion])
 
   // A branch leader assigns from the zone card on the map.
-  const [assigning, setAssigning] = useState<string | null>(null)
+  const [assigning, setAssigning] = useState<{ h3: string; name: string } | null>(null)
   const zoneAction = useMemo(
-    () => (user.role === 'lider' ? { label: 'Asignar zona a mi equipo', run: setAssigning } : null),
+    () => (user.role === 'lider' ? { label: 'Asignar zona a mi equipo', run: (h3: string, name: string) => setAssigning({ h3, name }) } : null),
     [user.role],
   )
   const assigned = useCallback(() => {
@@ -78,7 +78,7 @@ export function Shell({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: (
 
   const modal = (
     <ModalPresence open={Boolean(assigning)}>
-      {assigning && <AssignModal h3={assigning} onClose={() => setAssigning(null)} onAssigned={assigned} />}
+      {assigning && <AssignModal h3={assigning.h3} zoneName={assigning.name} onClose={() => setAssigning(null)} onAssigned={assigned} />}
     </ModalPresence>
   )
 

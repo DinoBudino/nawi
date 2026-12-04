@@ -47,7 +47,7 @@ type Props = {
   /** Show only these zones (an advisor's assigned zones). */
   onlyZones?: Set<string> | null
   /** Extra button on the zone card, e.g. "Asignar zona" for a branch leader. */
-  zoneAction?: { label: string; run: (h3: string) => void } | null
+  zoneAction?: { label: string; run: (h3: string, name: string) => void } | null
   defaultDistance?: Distance
 }
 
@@ -359,7 +359,7 @@ export default function App({
               onClose={closeZone}
               onOpenDetail={() => setDrawerOpen(true)}
               pending={zonePending}
-              action={zoneAction ? { label: zoneAction.label, run: () => zoneAction.run(visibleZone.h3) } : null}
+              action={zoneAction ? { label: zoneAction.label, run: () => zoneAction.run(visibleZone.h3, visibleZone.name) } : null}
             />
           ))}
         </MapView>
