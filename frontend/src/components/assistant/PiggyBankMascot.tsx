@@ -1,4 +1,4 @@
-/** Provisional 8-bit piggy bank mascot for assistant replies. */
+/** Retired (unused) 8-bit piggy bank mascot. Replaced by HexMascot; kept in case it comes back. */
 const sprite = [
   '......OO........',
   '.....OYYO.......',

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, type AssistantContext, type AssistantResponse, type MapAction, type Role, type Zone } from '../../api'
 import { useSession } from '../../session'
 import { ChevronRightIcon, SendIcon } from '../icons'
-import { PiggyBankMascot } from './PiggyBankMascot'
+import { HexMascot } from './HexMascot'
 import { PlanCard } from './PlanCard'
 import { compareTarget } from './questions'
 import { ToolCalls } from './ToolCalls'
@@ -175,7 +175,7 @@ export function AssistantPanel({
 
       <div className="conversation" aria-live="polite">
         <div className="assistant-reply">
-          <span className="assistant-avatar"><PiggyBankMascot /></span>
+          <span className="assistant-avatar"><HexMascot /></span>
           <div className="bubble assistant">{GREETING[role]}</div>
         </div>
         {messages.length === 0 && (
@@ -200,7 +200,7 @@ export function AssistantPanel({
                 <ToolCalls calls={m.response.tool_calls} elapsedMs={m.response.elapsed_ms} />
               )}
               <div className="assistant-reply">
-                <span className="assistant-avatar"><PiggyBankMascot /></span>
+                <span className="assistant-avatar"><HexMascot /></span>
                 <div className="bubble assistant">{plainText(m.text)}</div>
               </div>
               {m.response?.plan && <PlanCard plan={m.response.plan} onSelect={onSelectZone} />}

@@ -241,7 +241,20 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); ou
 .conversation { flex: 1; overflow-y: auto; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; }
 .turn { display: flex; flex-direction: column; gap: 10px; }
 .assistant-reply { display: flex; align-items: flex-end; gap: 8px; max-width: 100%; align-self: flex-start; }
-.assistant-avatar { width: 36px; height: 36px; flex: none; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); box-shadow: var(--elev-1); }
+.assistant-avatar { width: 36px; height: 36px; flex: none; display: grid; place-items: center; }
+.hex-mascot { display: block; overflow: visible; }
+.hex-mascot-body { fill: var(--surface); stroke: var(--bar); stroke-width: 3; }
+.hex-mascot-eye { fill: var(--ink); transform-box: fill-box; transform-origin: center; animation: hex-blink 4s infinite; }
+@keyframes hex-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hex-mascot-eye { animation: none; }
+}
+/* Retired piggy bank mascot (PiggyBankMascot.tsx): kept unused. To bring it back, render
+   <span className="assistant-avatar assistant-avatar--piggy"><PiggyBankMascot /></span>. */
+.assistant-avatar--piggy { overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); box-shadow: var(--elev-1); }
 .piggy-sprite-frame--1, .piggy-sprite-frame--2 { opacity: 0; }
 .piggy-sprite-frame--0 { animation: piggy-idle 4s steps(1, end) infinite; }
 .piggy-sprite-frame--1 { animation: piggy-blink 4s steps(1, end) infinite; }
