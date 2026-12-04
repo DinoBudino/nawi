@@ -134,24 +134,37 @@ export function CatalogModal({ onClose, onChanged }: { onClose: () => void; onCh
   ]
 
   return (
-    <Modal title="Criterios" onClose={onClose}>
-      <p className="small">
-        Cada criterio dice en qué zonas aplica y qué hacer en ellas: el producto que se ofrece («Qué ofrecer») y la
-        acción para captar («Cómo captarla»). Los dos son opcionales, pero elige al menos uno. La zona debe cumplir
-        todas las condiciones.
-      </p>
+    <Modal title="Criterios" onClose={onClose} helpText="Cada criterio indica en qué zonas aplica y qué hacer allí. El producto («Qué ofrecer») y la acción («Cómo captarla») son opcionales, pero debes elegir al menos uno. La zona debe cumplir todas las condiciones.">
       {readOnly && (
         <p className="small" role="note">
           Esta versión publicada es de solo lectura: puedes ver los criterios, pero no guardarlos.
         </p>
       )}
-      <Combobox label="Criterio" searchable value={choice} onChange={(v) => show(v)} options={options} />
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       {saved && <p role="status">{saved}</p>}
+      <div className="catalog-basic-grid">
+        <div className="field">
+          <span className="label">Criterio</span>
+          <Combobox label="Criterio" searchable portal value={choice} onChange={(v) => show(v)} options={options} />
+        </div>
+        <fieldset className="catalog-product-field" disabled={busy || readOnly}>
+          <div className="field">
+            <span className="label">Producto (opcional)</span>
+            <Combobox
+              label="Producto"
+              searchable
+              portal
+              value={draft.product}
+              onChange={(v) => change({ product: v })}
+              options={productOptions}
+            />
+          </div>
+        </fieldset>
+      </div>
       <form
         className="product-form"
         onSubmit={(e) => {
@@ -160,41 +173,33 @@ export function CatalogModal({ onClose, onChanged }: { onClose: () => void; onCh
         }}
       >
         <fieldset disabled={busy || readOnly}>
-          <div className="field">
-            <span className="label">Producto (opcional)</span>
-            <Combobox
-              label="Producto"
-              searchable
-              value={draft.product}
-              onChange={(v) => change({ product: v })}
-              options={productOptions}
-            />
+          <div className="catalog-basic-grid">
+            <label className="field">
+              <span className="label">Acción de captación (opcional{draft.product ? ', una por producto' : ''})</span>
+              <input
+                className="input"
+                list="catalog-actions"
+                value={draft.action}
+                maxLength={120}
+                placeholder="Ej.: Feria de crédito en el mercado"
+                onChange={(e) => change({ action: e.target.value })}
+              />
+              <datalist id="catalog-actions">
+                {actionNames.map((a) => (
+                  <option key={a} value={a} />
+                ))}
+              </datalist>
+            </label>
+            <label className="field">
+              <span className="label">Descripción</span>
+              <input
+                className="input"
+                value={draft.description}
+                maxLength={240}
+                onChange={(e) => change({ description: e.target.value })}
+              />
+            </label>
           </div>
-          <label className="field">
-            <span className="label">Acción de captación (opcional{draft.product ? ', una por producto' : ''})</span>
-            <input
-              className="input"
-              list="catalog-actions"
-              value={draft.action}
-              maxLength={120}
-              placeholder="Ej.: Feria de crédito en el mercado"
-              onChange={(e) => change({ action: e.target.value })}
-            />
-            <datalist id="catalog-actions">
-              {actionNames.map((a) => (
-                <option key={a} value={a} />
-              ))}
-            </datalist>
-          </label>
-          <label className="field">
-            <span className="label">Descripción</span>
-            <input
-              className="input"
-              value={draft.description}
-              maxLength={240}
-              onChange={(e) => change({ description: e.target.value })}
-            />
-          </label>
           <h3>Condiciones de la zona</h3>
           {draft.criteria.length === 0 && (
             <p className="small">Sin condiciones adicionales: todas las zonas con estimación confiable y margen positivo.</p>
