@@ -87,14 +87,18 @@ frontend; la base sigue en Docker (`docker compose -f infra/docker-compose.yml d
 | `--pipeline` / `-Pipeline` | Vuelve a correr el pipeline aunque ya haya corrido |
 | `--no-pipeline` / `-NoPipeline` | No corre el pipeline: usa lo que ya tenga la base (por ejemplo, un respaldo restaurado); si está vacía, la app muestra datos demo |
 | `--no-db` / `-NoDb` | Sin Docker ni PostGIS: modo demo, el catálogo no guarda cambios |
+| `--restore` / `-Restore` | Restaura el respaldo de la base aunque ya esté restaurado |
+| `--no-restore` / `-NoRestore` | No restaura el respaldo, aunque exista |
 
 **Con un respaldo de la base** (`data/processed/nawi-db.dump`, p. ej. en otra computadora) no hace
-falta descargar ni entrenar nada: levanta la base, restáuralo y arranca sin pipeline.
+falta descargar ni entrenar nada: el script lo **restaura solo** la primera vez y **cada vez que el
+archivo cambia** (guarda su SHA-256 como comentario de la base), y salta el pipeline. Cuando el
+equipo te pase un respaldo nuevo, copia el archivo a `data/processed/` y vuelve a correr
+`./scripts/start.sh`. Restaurar reemplaza el contenido de la base: lo registrado a mano en tu copia
+(negocios en campo, conversaciones) se pierde. Para generar un respaldo nuevo:
 
 ```bash
-docker compose -f infra/docker-compose.yml --env-file .env up -d --wait
-docker exec -i nawi-db pg_restore -U nawi -d nawi --clean --if-exists < data/processed/nawi-db.dump
-./scripts/start.sh --no-pipeline
+docker exec nawi-db pg_dump -U nawi -Fc nawi > data/processed/nawi-db.dump
 ```
 
 **Mismas cifras en todas las computadoras.** El modelo usa semilla fija y OpenStreetMap se descarga
