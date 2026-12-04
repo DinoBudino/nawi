@@ -17,10 +17,11 @@ type Props = {
   /** Small title shown at the top of the open list. */
   heading?: string
   width?: number
+  portal?: boolean
 }
 
 /** A dropdown that looks like the other bar menus and, for long lists, filters as you type. */
-export function Combobox({ icon, label, value, options, onChange, searchable = false, heading, width = 280 }: Props) {
+export function Combobox({ icon, label, value, options, onChange, searchable = false, heading, width = 280, portal = false }: Props) {
   const current = options.find((o) => o.value === value)
   return (
     <Popover
@@ -29,6 +30,7 @@ export function Combobox({ icon, label, value, options, onChange, searchable = f
       label={current?.label ?? label}
       title={`${label}: ${current?.label ?? ''}`}
       width={width}
+      portal={portal}
     >
       {(close) => (
         <ComboList

@@ -25,19 +25,33 @@ export function AssignModal({ h3, assignment, onClose, onAssigned }: {
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar') }
     finally { setBusy(false) }
   }
-  return <Modal title={assignment ? 'Editar planificación' : 'Planificar asignación'} onClose={onClose}>
+  const remove = async () => {
+    if (!assignment) return
+    setBusy(true)
+    setError('')
+    try { await api.unassign(assignment.id); onAssigned() }
+    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo quitar la asignación') }
+    finally { setBusy(false) }
+  }
+  return <Modal wide={Boolean(assignment)} title={assignment ? 'Editar planificación' : 'Planificar asignación'} onClose={onClose}>
     <p className="small">{assignment?.zone_name ?? h3} · Los períodos incluyen ambos días. Se comprobarán los cruces antes de guardar.</p>
-    <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
-      <Combobox label="Equipo o asesor" searchable value={choice} onChange={setChoice} options={[
-        ...(data?.teams ?? []).map((t) => ({ value: `team:${t.id}`, label: `Equipo · ${t.name}` })),
-        ...(data?.advisors ?? []).map((u) => ({ value: `advisor:${u.id}`, label: u.full_name })),
-      ]} />
-      <div className="row">
+    <form className={`assign-form ${assignment ? '' : 'assign-new'}`} onSubmit={(e) => { e.preventDefault(); void submit() }}>
+      <div className="assign-fields">
+        <div className="field assign-choice">
+          <span className="label">Equipo o asesor</span>
+          <Combobox label="Equipo o asesor" searchable portal value={choice} onChange={setChoice} options={[
+            ...(data?.teams ?? []).map((t) => ({ value: `team:${t.id}`, label: `Equipo · ${t.name}` })),
+            ...(data?.advisors ?? []).map((u) => ({ value: `advisor:${u.id}`, label: u.full_name })),
+          ]} />
+        </div>
         <label className="field">Desde<input className="input" type="date" required value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="field">Hasta<input className="input" type="date" required value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      <button type="submit" className="btn primary" disabled={!choice || busy}>{busy ? 'Guardando…' : 'Guardar planificación'}</button>
+      <div className="assign-actions">
+        {assignment && <button type="button" className="btn danger" disabled={busy} onClick={() => void remove()}>Quitar asignación</button>}
+        <button type="submit" className="btn primary" disabled={!choice || busy}>{busy ? 'Guardando…' : 'Guardar planificación'}</button>
+      </div>
     </form>
   </Modal>
 }

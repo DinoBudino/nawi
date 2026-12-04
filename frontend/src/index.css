@@ -677,6 +677,7 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .popover-wrap.icon-only > .btn.open .icon:last-child { transform: none; }
 .count-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--brand); color: #fff; font: 600 11px var(--mono); display: inline-flex; align-items: center; justify-content: center; }
 .popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 12; max-width: 90vw; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--elev-2), 0 0 0 1px var(--line); }
+.popover.popover-portal { position: fixed; z-index: 30; }
 .popover.popover-open { animation: popover-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .popover.popover-closing { pointer-events: none; animation: popover-out 140ms ease-in both; }
 @keyframes popover-in {
@@ -835,6 +836,22 @@ input.search[type='date'], input.search[type='number'] { min-width: 0; color: va
 .activity-form { background: var(--alt); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .activity-form h3 { margin: 0; }
 .assign-btn { width: 100%; margin-top: 8px; }
+.assign-form { display: flex; flex-direction: column; gap: 16px; }
+.assign-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.assign-fields .field { min-width: 0; }
+.assign-choice .popover-wrap.combo { width: 100%; max-width: none; flex: none; }
+.assign-new .assign-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.assign-new .assign-choice { grid-column: 1 / -1; }
+.assign-actions { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.assign-actions .btn.primary { margin-left: auto; }
+@media (max-width: 680px) {
+  .assign-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .assign-choice { grid-column: 1 / -1; }
+}
+@media (max-width: 420px) {
+  .assign-fields { grid-template-columns: minmax(0, 1fr); }
+  .assign-actions .btn { width: 100%; }
+}
 
 .goal { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .goal-bar { height: 8px; border-radius: 4px; background: var(--alt); overflow: hidden; }

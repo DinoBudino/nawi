@@ -56,27 +56,25 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
         <table className="ztable">
           <thead>
             <tr>
-              {['Zona', 'Equipo / asesor', 'Desde', 'Hasta', ...(leader ? ['Acciones'] : [])].map((h) => (
+              {['Zona', 'Equipo / asesor', 'Desde', 'Hasta'].map((h) => (
                 <th key={h}><span className="th">{h}</span></th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {loading && <tr className="static"><td colSpan={leader ? 5 : 4}><LoadingState label="Cargando asignaciones…" /></td></tr>}
+            {loading && <tr className="static"><td colSpan={4}><LoadingState label="Cargando asignaciones…" /></td></tr>}
             {!loading && (data?.assignments ?? []).map((a) => (
-              <tr className="static" key={a.id}>
+              <tr className={leader ? undefined : 'static'} key={a.id} tabIndex={leader ? 0 : undefined}
+                onClick={leader ? () => setAssignment(a) : undefined}
+                onKeyDown={leader ? (e) => { if (e.key === 'Enter') setAssignment(a) } : undefined}>
                 <td><b>{a.zone_name ?? a.h3}</b></td>
                 <td>{a.team_name ?? a.advisor_name}</td>
                 <td>{formatDate(a.starts_on)}</td>
                 <td>{formatDate(a.ends_on)}</td>
-                {leader && <td><div className="row">
-                  <button className="btn ghost" onClick={() => setAssignment(a)}>Editar</button>
-                  <button className="btn ghost" disabled={busy} onClick={() => void run(() => api.unassign(a.id))}>Quitar asignación</button>
-                </div></td>}
               </tr>
             ))}
             {!loading && data?.assignments.length === 0 && (
-              <tr className="static"><td colSpan={leader ? 5 : 4} className="small">No hay zonas planificadas todavía.</td></tr>
+              <tr className="static"><td colSpan={4} className="small">No hay zonas planificadas todavía.</td></tr>
             )}
           </tbody>
         </table>
