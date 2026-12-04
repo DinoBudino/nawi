@@ -17,6 +17,7 @@ const EMPTY: PortfolioFilters = {}
 export function PortfolioView() {
   const { user } = useSession()
   const [filters, setFilters] = useState<PortfolioFilters>(EMPTY)
+  const [dateKind, setDateKind] = useState<DateKind | ''>('')
   const [data, setData] = useState<PortfolioResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -42,6 +43,15 @@ export function PortfolioView() {
   const set = (patch: Partial<PortfolioFilters>) => {
     setLoading(true)
     setFilters((f) => ({ ...f, ...patch }))
+  }
+  const changeDateKind = (next: DateKind | '') => {
+    if (next === dateKind) return
+    const from = dateKind ? filters[`${dateKind}_from`] ?? null : null
+    const to = dateKind ? filters[`${dateKind}_to`] ?? null : null
+    setDateKind(next)
+    if (dateKind && (from || to)) {
+      set({ ...datePatch(dateKind, null, null), ...(next ? datePatch(next, from, to) : {}) })
+    }
   }
   const active = Object.values(filters).filter((v) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).length
 
@@ -95,7 +105,7 @@ export function PortfolioView() {
           <span className="sec">Filtros de cartera {active ? `· ${active}` : ''}</span>
           <div className="row">
             {active > 0 && (
-              <button className="text-btn" onClick={() => { setLoading(true); setFilters(EMPTY) }}>
+              <button className="text-btn" onClick={() => { setLoading(true); setFilters(EMPTY); setDateKind('') }}>
                 Limpiar
               </button>
             )}
@@ -109,7 +119,7 @@ export function PortfolioView() {
             <span className="label">Buscar</span>
             <input
               className="search"
-              placeholder="Nombre, DNI u operación"
+              placeholder="Nombre, DNI u op."
               value={filters.q ?? ''}
               onChange={(e) => set({ q: e.target.value })}
             />
@@ -139,16 +149,22 @@ export function PortfolioView() {
           </div>
           <Range label="Días de atraso" min={filters.dpd_min} max={filters.dpd_max} onChange={(min, max) => set({ dpd_min: min, dpd_max: max })} />
           <Range label="Cuotas pagadas" min={filters.paid_min} max={filters.paid_max} onChange={(min, max) => set({ paid_min: min, paid_max: max })} />
-          <DateFilter filters={filters} set={set} />
+          <div className="field portfolio-date-kind">
+            <span className="label">Tipo de fecha</span>
+            <Combobox label="Tipo de fecha" portal width={200} value={dateKind}
+              onChange={(value) => changeDateKind(value as DateKind | '')}
+              options={[{ value: '', label: 'Elegir tipo' }, ...DATE_KINDS]} />
+          </div>
           {user.role !== 'asesor' && (
-            <label className="field">
+            <div className="field portfolio-advisor">
               <span className="label">Asesor</span>
-              <Combobox label="Asesor" searchable value={String(filters.advisor_id ?? '')}
+              <Combobox label="Asesor" searchable portal value={String(filters.advisor_id ?? '')}
                 onChange={(v) => set({ advisor_id: v ? Number(v) : null })}
                 options={[{ value: '', label: 'Todos' }, ...advisors.map(([id, name]) => ({ value: String(id), label: name }))]} />
-            </label>
+            </div>
           )}
         </div>
+        {dateKind && <DateRange kind={dateKind} filters={filters} set={set} />}
       </section>
 
       <section className={`card panel table-panel wide ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}>
@@ -266,7 +282,7 @@ function Range(props: {
       <input
         className={`search range-input ${invalid ? 'invalid' : ''}`}
         inputMode="numeric"
-        placeholder="ej. 5 o 1-3"
+        placeholder="5 o 1-3"
         title="Un número (5) o un intervalo (1-3). También 5- (5 o más) o -5 (hasta 5)."
         aria-invalid={invalid}
         value={text}
@@ -282,38 +298,19 @@ function Range(props: {
 
 type DateKind = 'disbursed' | 'cancelled'
 const DATE_KINDS: { value: DateKind; label: string }[] = [
-  { value: 'disbursed', label: 'Fecha de desembolso' },
-  { value: 'cancelled', label: 'Fecha de cancelación' },
+  { value: 'disbursed', label: 'Desembolso' },
+  { value: 'cancelled', label: 'Cancelación' },
 ]
 
-/** One date filter: pick which date, then a from/to range. Switching the type moves the range over. */
-function DateFilter({ filters, set }: { filters: PortfolioFilters; set: (patch: Partial<PortfolioFilters>) => void }) {
-  const [kind, setKind] = useState<DateKind>(() =>
-    filters.cancelled_from || filters.cancelled_to ? 'cancelled' : 'disbursed',
-  )
+const datePatch = (kind: DateKind, from: string | null, to: string | null): Partial<PortfolioFilters> =>
+  kind === 'disbursed' ? { disbursed_from: from, disbursed_to: to } : { cancelled_from: from, cancelled_to: to }
+
+function DateRange({ kind, filters, set }: { kind: DateKind; filters: PortfolioFilters; set: (patch: Partial<PortfolioFilters>) => void }) {
   const from = filters[`${kind}_from`] ?? ''
   const to = filters[`${kind}_to`] ?? ''
-  const patch = (k: DateKind, f: string | null, t: string | null): Partial<PortfolioFilters> =>
-    k === 'disbursed' ? { disbursed_from: f, disbursed_to: t } : { cancelled_from: f, cancelled_to: t }
-
-  const changeKind = (next: DateKind) => {
-    if (next === kind) return
-    set({ ...patch(kind, null, null), ...patch(next, from || null, to || null) })
-    setKind(next)
-  }
 
   return (
-    <>
-      <label className="field">
-        <span className="label">Tipo de fecha</span>
-        <select className="select" value={kind} onChange={(e) => changeKind(e.target.value as DateKind)}>
-          {DATE_KINDS.map((k) => (
-            <option key={k.value} value={k.value}>
-              {k.label}
-            </option>
-          ))}
-        </select>
-      </label>
+    <div className="portfolio-date-range">
       <label className="field date-part">
         <span className="label">Desde</span>
         <input
@@ -321,7 +318,7 @@ function DateFilter({ filters, set }: { filters: PortfolioFilters; set: (patch: 
           type="date"
           max={to || undefined}
           value={from}
-          onChange={(e) => set(patch(kind, e.target.value || null, to || null))}
+          onChange={(e) => set(datePatch(kind, e.target.value || null, to || null))}
         />
       </label>
       <label className="field date-part">
@@ -331,9 +328,9 @@ function DateFilter({ filters, set }: { filters: PortfolioFilters; set: (patch: 
           type="date"
           min={from || undefined}
           value={to}
-          onChange={(e) => set(patch(kind, from || null, e.target.value || null))}
+          onChange={(e) => set(datePatch(kind, from || null, e.target.value || null))}
         />
       </label>
-    </>
+    </div>
   )
 }

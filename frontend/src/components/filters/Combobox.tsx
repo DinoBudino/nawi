@@ -114,7 +114,14 @@ function ComboList({
             onMouseEnter={() => setActive(i)}
             onClick={() => onPick(o.value)}
             ref={(el) => {
-              if (el && i === index) el.scrollIntoView({ block: 'nearest' })
+              if (!el || i !== index) return
+              const list = el.parentElement
+              if (!list) return
+              const top = el.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
+              if (top < list.scrollTop) list.scrollTop = top
+              else if (top + el.offsetHeight > list.scrollTop + list.clientHeight) {
+                list.scrollTop = top + el.offsetHeight - list.clientHeight
+              }
             }}
           >
             <span className="grow">{o.label}</span>

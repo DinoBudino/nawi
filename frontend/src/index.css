@@ -734,7 +734,7 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .combo-search:focus-within { outline: 2px solid var(--brand-soft); border-color: var(--brand); }
 .combo-search input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--ink); outline: none; }
 .combo-search input::-webkit-search-cancel-button { display: none; }
-.combo-list { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; }
+.combo-list { display: flex; flex-direction: column; gap: 2px; max-height: min(280px, calc(100dvh - 130px)); overflow-y: auto; }
 .combo-opt { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; font-size: 14px; }
 .combo-opt.active { background: var(--alt); }
 .combo-opt.on { background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; }
@@ -837,16 +837,25 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .info-tip-text { position: absolute; z-index: 15; top: calc(100% + 8px); left: 0; width: min(280px, calc(100vw - 48px)); padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); box-shadow: var(--elev-2); font: 400 12px/1.45 'Archivo', system-ui, sans-serif; visibility: hidden; opacity: 0; pointer-events: none; }
 .assignments-table-panel .info-tip-text { left: auto; right: 0; }
 .info-tip:hover .info-tip-text, .info-tip:focus-within .info-tip-text { visibility: visible; opacity: 1; }
-.filters-bar-fields { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: flex-start; }
-.filters-bar-fields .search-field { flex: 1 1 220px; max-width: 320px; }
+.filters-bar-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)) repeat(2, minmax(0, .85fr)) minmax(0, 1.2fr) minmax(0, 1.1fr); gap: 10px; align-items: end; }
+.filters-bar-fields:not(:has(.portfolio-advisor)) { grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)) repeat(2, minmax(0, .85fr)) minmax(0, 1.2fr); }
+.filters-bar-fields .field { min-width: 0; }
+.filters-bar-fields .search-field { min-width: 0; }
 .filters-bar-fields .search { padding: 7px 10px; font-size: 13px; }
-.filters-bar-fields .row .search { width: 130px; flex: none; }
-.filters-bar-fields .range-input { width: 140px; }
+.filters-bar-fields .search, .filters-bar-fields .range-input { width: 100%; }
+.portfolio-date-kind, .portfolio-advisor { width: 100%; }
+.portfolio-date-kind .popover-wrap.combo, .portfolio-advisor .popover-wrap.combo { width: 100%; max-width: none; min-width: 0; flex: none; }
+.portfolio-date-kind .popover-wrap.combo > .btn, .portfolio-advisor .popover-wrap.combo > .btn { height: 34px; padding: 7px 10px; font-size: 13px; }
+.portfolio-date-range { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; animation: data-enter 180ms ease-out both; }
+.portfolio-date-range .date-part .search { width: 150px; }
 .range-input.invalid { border-color: var(--brand); outline-color: var(--brand); }
 .popover-wrap.multi { flex: none; width: 200px; max-width: none; }
 .filters-bar-fields .search, .filters-bar-fields .select, .popover-wrap.multi > .btn { height: 34px; box-sizing: border-box; }
-.filters-bar-fields .date-part .search { width: 150px; }
+.filters-bar-fields .popover-wrap.multi, .filters-bar-fields .popover-wrap.multi > .btn { width: 100%; min-width: 0; }
+.filters-bar-fields .popover-wrap.multi .pop-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .popover-wrap.multi > .btn { height: 34px; font-size: 13px; }
+@media (max-width: 900px) { .filters-bar-fields, .filters-bar-fields:not(:has(.portfolio-advisor)) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .filters-bar-fields, .filters-bar-fields:not(:has(.portfolio-advisor)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .multi-head { padding: 2px 4px 4px; border-bottom: 1px solid var(--line); }
 .multi-box { width: 16px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--btn-line); border-radius: 4px; background: var(--surface); }
 .multi-opt.on { font-weight: 500; }
