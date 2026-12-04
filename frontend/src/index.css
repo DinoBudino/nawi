@@ -1056,6 +1056,33 @@ input.search[type='date'], input.search[type='number'] { min-width: 0; color: va
 .filterbar.inline.in-panel { box-shadow: none; background: var(--alt); }
 .fb-count { margin-left: auto; }
 .combo-heading { display: block; padding: 2px 10px 0; }
+.progress-search { position: relative; display: flex; align-items: center; flex: 1 1 180px; min-width: 160px; max-width: 260px; }
+.progress-search > .icon { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
+.progress-search .search { width: 100%; height: 36px; padding: 7px 10px 7px 34px; background: var(--surface); }
+.progress-table-filters { margin: 8px 0 12px; }
+.progress-ranges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.progress-ranges.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.progress-range { min-width: 0; margin: 0; padding: 0; border: 0; }
+.progress-range-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 9px; font-size: 12px; }
+.progress-range-label { font-weight: 600; color: var(--ink); }
+.progress-range-values { color: var(--brand); font-weight: 600; white-space: nowrap; }
+.progress-range-track { position: relative; height: 22px; margin: 0 8px; }
+.progress-range-rail, .progress-range-fill { position: absolute; top: 9px; height: 4px; border-radius: 999px; pointer-events: none; }
+.progress-range-rail { left: 0; right: 0; background: var(--line); }
+.progress-range-fill { background: var(--brand); }
+.progress-range-track input[type='range'] { position: absolute; top: 0; left: 0; width: 100%; height: 22px; margin: 0; appearance: none; background: transparent; pointer-events: none; }
+.progress-range-track input[type='range']:first-of-type { z-index: 2; }
+.progress-range-track input[type='range']:last-of-type { z-index: 3; }
+.progress-range-track input[type='range']::-webkit-slider-runnable-track { height: 4px; background: transparent; }
+.progress-range-track input[type='range']::-moz-range-track { height: 4px; background: transparent; }
+.progress-range-track input[type='range']::-webkit-slider-thumb { appearance: none; width: 17px; height: 17px; margin-top: -7px; border: 2px solid var(--surface); border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft), 0 2px 5px rgba(0, 0, 0, .2); cursor: grab; pointer-events: auto; }
+.progress-range-track input[type='range']::-moz-range-thumb { width: 13px; height: 13px; border: 2px solid var(--surface); border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft), 0 2px 5px rgba(0, 0, 0, .2); cursor: grab; pointer-events: auto; }
+.progress-range-track input[type='range']:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: 4px; }
+.progress-range-track input[type='range']:focus-visible::-moz-range-thumb { outline: 2px solid var(--ink); outline-offset: 4px; }
+.progress-range-track input[type='range']:disabled::-webkit-slider-thumb { opacity: .5; cursor: default; }
+.progress-range-track input[type='range']:disabled::-moz-range-thumb { opacity: .5; cursor: default; }
+@media (max-width: 1100px) { .progress-ranges.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .progress-ranges, .progress-ranges.three { grid-template-columns: minmax(0, 1fr); } }
 
 /* Table pagination */
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 4px; }

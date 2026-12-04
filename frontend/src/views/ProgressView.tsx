@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, type Activity, type ActivityOrigin, type ActivityResult, type Channel, type Progress, type ProgressResponse } from '../api'
 import { Combobox } from '../components/filters/Combobox'
 import { Popover } from '../components/filters/Popover'
-import { CalendarIcon, ChevronIcon, FilterIcon, PhoneIcon, ResetIcon, StoreIcon } from '../components/icons'
+import { CalendarIcon, ChevronIcon, FilterIcon, PhoneIcon, ResetIcon, SearchIcon, StoreIcon } from '../components/icons'
 import { initials, useSession } from '../session'
+import { normalize } from '../text'
 import { CHANNEL_LABELS, formatDate, formatDateTime, formatPct, formatSoles, RESULT_CLASS, RESULT_LABELS } from './labels'
 import { LoadingState } from './LoadingState'
 
@@ -30,6 +31,7 @@ export function ProgressView() {
   const [result, setResult] = useState<ActivityResult | ''>('')
   const [channel, setChannel] = useState<Channel | ''>('')
   const [origin, setOrigin] = useState<ActivityOrigin | ''>('')
+  const [activitySearch, setActivitySearch] = useState('')
   const [from_, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [page, setPage] = useState(1)
@@ -50,7 +52,9 @@ export function ProgressView() {
   const filtered = useMemo(() => {
     const rows = recent.filter((a) => {
       const day = isoDay(new Date(a.at))
+      const searchText = normalize([a.person_name, a.advisor_name, a.dni, a.ruc, RESULT_LABELS[a.result], CHANNEL_LABELS[a.channel]].filter(Boolean).join(' '))
       return (
+        (!activitySearch.trim() || searchText.includes(normalize(activitySearch.trim()))) &&
         (!result || a.result === result) &&
         (!channel || a.channel === channel) &&
         (!origin || a.origin === origin) &&
@@ -60,11 +64,12 @@ export function ProgressView() {
     })
     const sign = newestFirst ? -1 : 1
     return [...rows].sort((a, b) => sign * (Date.parse(a.at) - Date.parse(b.at)) || sign * (a.id - b.id))
-  }, [recent, result, channel, origin, from_, to, newestFirst])
-  const active = Number(result !== '') + Number(channel !== '') + Number(origin !== '') + Number(from_ !== '' || to !== '')
+  }, [recent, activitySearch, result, channel, origin, from_, to, newestFirst])
+  const active = Number(activitySearch.trim() !== '') + Number(result !== '') + Number(channel !== '') + Number(origin !== '') + Number(from_ !== '' || to !== '')
   // Only the origins present (prospects appear only in old records).
   const origins = ORIGINS.filter((o) => recent.some((a) => a.origin === o))
   const reset = () => {
+    setActivitySearch('')
     setResult('')
     setChannel('')
     setOrigin('')
@@ -143,11 +148,22 @@ export function ProgressView() {
 
       <section className="card panel table-panel data-loaded" aria-busy={activitiesLoading}>
         {user.role === 'jefe_zonal' && <ProgressTable title="Por tienda" first="Tienda" rows={data.branches} />}
-        {user.role !== 'asesor' && data.teams.length > 0 && <ProgressTable title="Por equipo" first="Equipo" rows={data.teams} />}
-        {user.role === 'lider' && <ProgressTable title="Por asesor" first="Asesor" rows={data.advisors} />}
+        {user.role !== 'asesor' && data.teams.length > 0 && <ProgressTable title="Por equipo" first="Equipo" rows={data.teams} filterKind="team" />}
+        {user.role === 'lider' && <ProgressTable title="Por asesor" first="Asesor" rows={data.advisors} filterKind="advisor" />}
         <span className="sec">Últimas gestiones</span>
         <div className="filterbar inline in-panel" aria-label="Filtros de gestiones">
           <div className="fb-row">
+            <label className="progress-search">
+              <SearchIcon size={16} />
+              <input
+                className="search"
+                type="search"
+                aria-label="Buscar en últimas gestiones"
+                placeholder="Buscar gestión"
+                value={activitySearch}
+                onChange={(e) => { setActivitySearch(e.target.value); setPage(1) }}
+              />
+            </label>
             <span className="fb-title">Filtros:</span>
             <Combobox
               icon={<FilterIcon size={16} />}
@@ -339,10 +355,102 @@ function Goal({ label, value, target, money }: { label: string; value: number; t
   )
 }
 
-function ProgressTable({ title, first, rows }: { title: string; first: string; rows: Progress[] }) {
+function inRange(value: number, min: string, max: string) {
+  return (!min || value >= Number(min)) && (!max || value <= Number(max))
+}
+
+function ProgressRange({ label, min, max, domainMax, money = false, onMinChange, onMaxChange }: {
+  label: string
+  min: string
+  max: string
+  domainMax: number
+  money?: boolean
+  onMinChange: (value: string) => void
+  onMaxChange: (value: string) => void
+}) {
+  const sliderMax = Math.max(1, Math.ceil(domainMax))
+  const lower = Math.min(sliderMax, Number(min || 0))
+  const upper = Math.min(sliderMax, Number(max || domainMax))
+  const format = (value: number) => money ? formatSoles(value) : value.toLocaleString('es-PE')
+  return (
+    <div className="progress-range" role="group" aria-label={label}>
+      <div className="progress-range-head">
+        <span className="progress-range-label">{label}</span>
+        <span className="progress-range-values">{format(lower)} — {format(domainMax ? upper : 0)}</span>
+      </div>
+      <div className="progress-range-track">
+        <span className="progress-range-rail" aria-hidden="true" />
+        <span className="progress-range-fill" style={{ left: `${lower / sliderMax * 100}%`, width: `${Math.max(0, upper - lower) / sliderMax * 100}%` }} aria-hidden="true" />
+        <input
+          type="range" min={0} max={sliderMax} step={1} disabled={domainMax === 0}
+          aria-label={`${label}: mínimo`} value={lower}
+          onChange={(e) => {
+            const value = Math.min(Number(e.target.value), upper)
+            onMinChange(value === 0 ? '' : String(value))
+          }}
+        />
+        <input
+          type="range" min={0} max={sliderMax} step={1} disabled={domainMax === 0}
+          aria-label={`${label}: máximo`} value={upper}
+          onChange={(e) => {
+            const value = Math.max(Number(e.target.value), lower)
+            onMaxChange(value === sliderMax ? '' : String(value))
+          }}
+        />
+      </div>
+    </div>
+  )
+}
+
+function ProgressTable({ title, first, rows, filterKind = 'none' }: { title: string; first: string; rows: Progress[]; filterKind?: 'none' | 'team' | 'advisor' }) {
+  const [search, setSearch] = useState('')
+  const [minDisbursements, setMinDisbursements] = useState('')
+  const [maxDisbursements, setMaxDisbursements] = useState('')
+  const [minAmount, setMinAmount] = useState('')
+  const [maxAmount, setMaxAmount] = useState('')
+  const [minContacts, setMinContacts] = useState('')
+  const [maxContacts, setMaxContacts] = useState('')
+  const maxDisbursementValue = Math.max(0, ...rows.map((r) => r.disbursements))
+  const maxAmountValue = Math.max(0, ...rows.map((r) => r.disbursed_amount))
+  const maxContactValue = Math.max(0, ...rows.map((r) => r.contacts))
+  const needle = normalize(search.trim())
+  const visible = rows.filter((r) =>
+    (!needle || normalize(`${r.label} ${r.branch ?? ''}`).includes(needle)) &&
+    inRange(r.disbursements, minDisbursements, maxDisbursements) &&
+    inRange(r.disbursed_amount, minAmount, maxAmount) &&
+    (filterKind !== 'advisor' || inRange(r.contacts, minContacts, maxContacts)),
+  )
+  const hasFilters = Boolean(search || minDisbursements || maxDisbursements || minAmount || maxAmount || minContacts || maxContacts)
+  const resetFilters = () => {
+    setSearch('')
+    setMinDisbursements('')
+    setMaxDisbursements('')
+    setMinAmount('')
+    setMaxAmount('')
+    setMinContacts('')
+    setMaxContacts('')
+  }
   return (
     <>
       <span className="sec">{title}</span>
+      {filterKind !== 'none' && (
+        <div className="filterbar inline in-panel progress-table-filters" aria-label={`Filtros ${title.toLowerCase()}`}>
+          <div className="fb-row">
+            <label className="progress-search">
+              <SearchIcon size={16} />
+              <input className="search" type="search" aria-label={`Buscar ${first.toLowerCase()}`} placeholder={`Buscar ${first.toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+            <span className="fb-title">Filtros:</span>
+            {hasFilters && <button className="btn ghost tool" onClick={resetFilters}><ResetIcon size={14} /> Restablecer</button>}
+            <span className="small fb-count">{visible.length} de {rows.length}</span>
+          </div>
+          <div className={`progress-ranges ${filterKind === 'advisor' ? 'three' : ''}`}>
+            <ProgressRange label="Desembolsos" min={minDisbursements} max={maxDisbursements} domainMax={maxDisbursementValue} onMinChange={setMinDisbursements} onMaxChange={setMaxDisbursements} />
+            <ProgressRange label="Monto desembolsado" min={minAmount} max={maxAmount} domainMax={maxAmountValue} money onMinChange={setMinAmount} onMaxChange={setMaxAmount} />
+            {filterKind === 'advisor' && <ProgressRange label="Gestiones" min={minContacts} max={maxContacts} domainMax={maxContactValue} onMinChange={setMinContacts} onMaxChange={setMaxContacts} />}
+          </div>
+        </div>
+      )}
       <div className="table-wrap">
         <table className="ztable">
           <thead>
@@ -355,7 +463,7 @@ function ProgressTable({ title, first, rows }: { title: string; first: string; r
             </tr>
           </thead>
           <tbody>
-            {[...rows].sort((a, b) => b.pct - a.pct).map((r) => (
+            {[...visible].sort((a, b) => b.pct - a.pct).map((r) => (
               <tr key={r.key} className="static">
                 <td>
                   <b>{r.label}</b>
@@ -382,6 +490,7 @@ function ProgressTable({ title, first, rows }: { title: string; first: string; r
                 <td className="n">{formatSoles(r.disbursed_amount)}</td>
               </tr>
             ))}
+            {visible.length === 0 && <tr className="static"><td colSpan={7} className="small">Sin resultados con estos filtros.</td></tr>}
           </tbody>
         </table>
       </div>
