@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type Assignment, type AssignmentsResponse } from '../api'
 import { Modal } from './Modal'
 import { Combobox } from '../components/filters/Combobox'
+import { TrashIcon } from '../components/icons'
 
 export function AssignModal({ h3, assignment, onClose, onAssigned }: {
   h3: string; assignment?: Assignment; onClose: () => void; onAssigned: () => void
@@ -49,7 +50,7 @@ export function AssignModal({ h3, assignment, onClose, onAssigned }: {
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="assign-actions">
-        {assignment && <button type="button" className="btn danger" disabled={busy} onClick={() => void remove()}>Quitar asignación</button>}
+        {assignment && <button type="button" className="btn danger" disabled={busy} onClick={() => void remove()}><TrashIcon size={17} />Quitar asignación</button>}
         <button type="submit" className="btn primary" disabled={!choice || busy}>{busy ? 'Guardando…' : 'Guardar planificación'}</button>
       </div>
     </form>

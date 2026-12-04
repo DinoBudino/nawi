@@ -843,6 +843,8 @@ input.search[type='date'], input.search[type='number'] { min-width: 0; color: va
 .assign-new .assign-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .assign-new .assign-choice { grid-column: 1 / -1; }
 .assign-actions { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.assign-actions .btn.danger { background: var(--loss-bg); color: var(--loss); border: 1px solid var(--loss); }
+.assign-actions .btn.danger:not(:disabled):hover { filter: brightness(0.94); }
 .assign-actions .btn.primary { margin-left: auto; }
 @media (max-width: 680px) {
   .assign-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
