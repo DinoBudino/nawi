@@ -50,16 +50,37 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
       </div>)}
       {!loading && data?.teams.length === 0 && <p>No hay equipos. Crea uno para planificar.</p>}
     </section>
-    <section className={`card panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}><h2>Planificación de zonas</h2>
+    <section className={`card panel table-panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}><h2>Planificación de zonas</h2>
       <p className="small">Selecciona una zona del mapa para crear una asignación.</p>
-      <div className="table-wrap"><table className="ztable"><thead><tr>
-        {['Zona', 'Equipo / asesor', 'Desde', 'Hasta', ''].map((h, i) => <th key={i}>{h}</th>)}
-      </tr></thead><tbody>{loading && <tr className="static"><td colSpan={5}><LoadingState label="Cargando asignaciones…" /></td></tr>}{!loading && (data?.assignments ?? []).map((a) => <tr key={a.id}>
-        <td>{a.zone_name ?? a.h3}</td><td>{a.team_name ?? a.advisor_name}</td>
-        <td>{formatDate(a.starts_on)}</td><td>{formatDate(a.ends_on)}</td>
-        <td>{leader && <div className="row"><button className="btn ghost" onClick={() => setAssignment(a)}>Editar</button>
-          <button className="btn ghost" disabled={busy} onClick={() => void run(() => api.unassign(a.id))}>Quitar asignación</button></div>}</td>
-      </tr>)}</tbody></table></div>
+      <div className="table-wrap">
+        <table className="ztable">
+          <thead>
+            <tr>
+              {['Zona', 'Equipo / asesor', 'Desde', 'Hasta', ...(leader ? ['Acciones'] : [])].map((h) => (
+                <th key={h}><span className="th">{h}</span></th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {loading && <tr className="static"><td colSpan={leader ? 5 : 4}><LoadingState label="Cargando asignaciones…" /></td></tr>}
+            {!loading && (data?.assignments ?? []).map((a) => (
+              <tr className="static" key={a.id}>
+                <td><b>{a.zone_name ?? a.h3}</b></td>
+                <td>{a.team_name ?? a.advisor_name}</td>
+                <td>{formatDate(a.starts_on)}</td>
+                <td>{formatDate(a.ends_on)}</td>
+                {leader && <td><div className="row">
+                  <button className="btn ghost" onClick={() => setAssignment(a)}>Editar</button>
+                  <button className="btn ghost" disabled={busy} onClick={() => void run(() => api.unassign(a.id))}>Quitar asignación</button>
+                </div></td>}
+              </tr>
+            ))}
+            {!loading && data?.assignments.length === 0 && (
+              <tr className="static"><td colSpan={leader ? 5 : 4} className="small">No hay zonas planificadas todavía.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </section>
     <ModalPresence open={Boolean(team)}>
     {team && <Modal wide title={team.id ? 'Editar equipo' : 'Crear equipo'} onClose={() => setTeam(null)}>
