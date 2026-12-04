@@ -94,7 +94,7 @@ export function ProgressView() {
         </div>
       </section>
 
-      <section className="card panel">
+      <section className="card panel data-loaded">
         <div className="person-card">
           <span className="avatar big">{initials(user.full_name)}</span>
           <div>
@@ -131,7 +131,7 @@ export function ProgressView() {
         )}
       </section>
 
-      <section className="card panel table-panel" aria-busy={activitiesLoading}>
+      <section className="card panel table-panel data-loaded" aria-busy={activitiesLoading}>
         {user.role === 'jefe_zonal' && <ProgressTable title="Por tienda" first="Tienda" rows={data.branches} />}
         {user.role !== 'asesor' && data.teams.length > 0 && <ProgressTable title="Por equipo" first="Equipo" rows={data.teams} />}
         {user.role === 'lider' && <ProgressTable title="Por asesor" first="Asesor" rows={data.advisors} />}
@@ -264,7 +264,7 @@ export function ProgressView() {
             <tbody>
               {activitiesLoading && <tr className="static"><td colSpan={user.role !== 'asesor' ? 6 : 5}><LoadingState label="Cargando gestiones…" /></td></tr>}
               {!activitiesLoading && filtered.slice(from, from + PAGE_SIZE).map((a) => (
-                <tr key={a.id} className="static">
+                <tr key={a.id} className="static data-enter">
                   <td className="mono">{formatDateTime(a.at)}</td>
                   <td>
                     <span className={`level ${RESULT_CLASS[a.result]}`}>{RESULT_LABELS[a.result]}</span>

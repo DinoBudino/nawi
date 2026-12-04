@@ -39,7 +39,7 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
       {leader && <button className="btn primary" onClick={() => edit()}>Crear equipo</button>}
     </section>
     {error && !team && <p className="error" role="alert">{error}</p>}
-    <section className="card panel" aria-busy={loading}><h2>Equipos</h2>
+    <section className={`card panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}><h2>Equipos</h2>
       <p className="small">Un asesor puede cambiar de equipo en otro período; los días Desde y Hasta están incluidos.</p>
       {loading && <LoadingState label="Cargando equipos…" />}
       {!loading && (data?.teams ?? []).map((t) => <div className="block" key={t.id}>
@@ -50,7 +50,7 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
       </div>)}
       {!loading && data?.teams.length === 0 && <p>No hay equipos. Crea uno para planificar.</p>}
     </section>
-    <section className="card panel" aria-busy={loading}><h2>Planificación de zonas</h2>
+    <section className={`card panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}><h2>Planificación de zonas</h2>
       <p className="small">Selecciona una zona del mapa para crear una asignación.</p>
       <div className="table-wrap"><table className="ztable"><thead><tr>
         {['Zona', 'Equipo / asesor', 'Desde', 'Hasta', ''].map((h, i) => <th key={i}>{h}</th>)}

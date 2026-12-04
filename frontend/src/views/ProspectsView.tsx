@@ -76,14 +76,14 @@ export function ProspectsView() {
           </p>
         </div>
         {loading ? <LoadingState compact label="Cargando resumen…" /> : data && (
-          <div className="stat-row">
+          <div className="stat-row data-enter">
             <Stat label="Potenciales" value={String(data.total)} />
             <Stat label="Zonas" value={String(data.by_zone.length)} />
           </div>
         )}
       </section>
 
-      <section className="card panel filters-panel">
+      <section className={`card panel filters-panel ${!loading ? 'data-loaded' : ''}`}>
         <span className="sec">Zonas con más potenciales</span>
         {loading && <LoadingState compact label="Cargando zonas…" />}
         <ul className="bars">
@@ -108,7 +108,7 @@ export function ProspectsView() {
         </button>
       </section>
 
-      <section className="card panel table-panel" aria-busy={loading || loadingMore}>
+      <section className={`card panel table-panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading || loadingMore}>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="table-wrap">
           <table className="ztable">

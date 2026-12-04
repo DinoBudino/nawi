@@ -82,7 +82,7 @@ export function PortfolioView() {
           </p>
         </div>
         {loading ? <LoadingState compact label="Cargando resumen…" /> : data && (
-          <div className="stat-row">
+          <div className="stat-row data-enter">
             <Stat label="Clientes" value={String(data.summary.clients)} />
             <Stat label="Saldo" value={formatSoles(data.summary.balance)} />
             <Stat label="Vencido + judicial" value={formatPct(data.summary.overdue_ratio)} warn={data.summary.overdue_ratio > 0.08} />
@@ -151,7 +151,7 @@ export function PortfolioView() {
         </div>
       </section>
 
-      <section className="card panel table-panel wide" aria-busy={loading}>
+      <section className={`card panel table-panel wide ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}>
         {error && <p className="error">{error}</p>}
         <div className="table-wrap">
           <table className="ztable">
