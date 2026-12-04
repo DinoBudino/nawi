@@ -38,6 +38,18 @@ export const PinIcon = icon(
     <circle cx="12" cy="10" r="2.3" />
   </>,
 )
+export const MapIcon = icon(
+  <>
+    <path d="m3.5 5.5 5.5-2 6 2 5.5-2v15l-5.5 2-6-2-5.5 2Z" />
+    <path d="M9 3.5v15M15 5.5v15" />
+  </>,
+)
+export const PotentialIcon = icon(
+  <>
+    <path d="M4 19h16M6 16l4-5 3 2 5-7" />
+    <path d="M15 6h3v3" />
+  </>,
+)
 /** Agency storefront, matching the white symbol inside the map markers. */
 export const StoreIcon = icon(
   <>

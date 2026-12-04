@@ -91,7 +91,7 @@ export function Shell({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: (
   return (
     <div className="app page-mode">
       <TopBar synthetic theme={theme} onToggleTheme={onToggleTheme} nav={nav} view={view} onNavigate={navigate} />
-      <main className="page">
+      <main className="page" key={view}>
         {view === 'cartera' && <PortfolioView />}
         {(view === 'avance' || view === 'equipo' || view === 'tiendas') && <ProgressView />}
         {view === 'potenciales' && <ProspectsView />}
