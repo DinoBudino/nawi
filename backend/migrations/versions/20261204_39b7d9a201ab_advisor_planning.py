@@ -39,6 +39,7 @@ def downgrade():
     op.drop_constraint("team_members_pkey", "team_members", schema="app", type_="primary")
     op.create_primary_key("team_members_pkey", "team_members", ["team_id", "user_id"], schema="app")
     for table in ("team_members", "zone_assignments"):
-        op.drop_constraint(f"{table}_dates", table, schema="app")
+        # Created through the naming convention (ck_<table>_<name>): drop it by its real name.
+        op.drop_constraint(op.f(f"ck_{table}_{table}_dates"), table, schema="app", type_="check")
         op.drop_column(table, "ends_on", schema="app")
         op.drop_column(table, "starts_on", schema="app")
