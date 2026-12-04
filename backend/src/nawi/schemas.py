@@ -315,14 +315,23 @@ class Criterion(BaseModel):
 
 
 class CatalogItemIn(BaseModel):
-    """A product or capture action and the zones it applies to (all criteria must hold)."""
+    """A criterion of the catalogue: the zones it applies to (all criteria must hold) and what
+    to do there. A product (`kind="product"`, `name` = the product) may carry its capture
+    action; an action alone (`kind="action"`, `name` = the action) has no product."""
 
     kind: CatalogKind
-    name: str = Field(min_length=2, max_length=80)
+    name: str = Field(min_length=2, max_length=120)
+    action: str | None = Field(None, max_length=120)  # the product's capture action
     description: str = Field("", max_length=240)
     criteria: list[Criterion] = Field(default_factory=list, max_length=5)
     priority: int = Field(50, ge=1, le=100)  # higher first when several apply
     active: bool = True
+
+    @model_validator(mode="after")
+    def _clean_action(self) -> "CatalogItemIn":
+        action = " ".join((self.action or "").split()) or None
+        self.action = action if self.kind == "product" else None
+        return self
 
 
 class CatalogItem(CatalogItemIn):

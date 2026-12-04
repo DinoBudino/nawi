@@ -575,6 +575,13 @@ def create_assignment(
         advisor = session.get(User, body.advisor_id)
         if advisor is None or advisor.role != "asesor" or advisor.branch != branch:
             raise HTTPException(403, "Ese asesor no es de tu tienda")
+    # Advisors and teams may share a zone and work several zones, on any dates. Only the same
+    # assignee twice on the same zone with overlapping dates is refused: that is a duplicate.
+    same_assignee = (
+        ZoneAssignment.team_id == body.team_id
+        if body.team_id is not None
+        else ZoneAssignment.advisor_id == body.advisor_id
+    )
     conflict = session.scalar(
         select(ZoneAssignment).where(
             ZoneAssignment.active,
@@ -582,15 +589,12 @@ def create_assignment(
             ZoneAssignment.id != (assignment_id or -1),
             ZoneAssignment.starts_on <= body.ends_on,
             ZoneAssignment.ends_on >= body.starts_on,
-            or_(
-                ZoneAssignment.h3 == body.h3,
-                ZoneAssignment.advisor_id == body.advisor_id if body.advisor_id else False,
-                ZoneAssignment.team_id == body.team_id if body.team_id else False,
-            ),
+            ZoneAssignment.h3 == body.h3,
+            same_assignee,
         )
     )
     if conflict:
-        raise HTTPException(409, _conflict_detail(session, conflict, body.h3))
+        raise HTTPException(409, _conflict_detail(session, conflict))
     if body.team_id:
         members = session.scalars(
             select(TeamMember).where(
@@ -603,15 +607,6 @@ def create_assignment(
             raise HTTPException(
                 422, "El equipo no tiene asesores disponibles durante todo el período"
             )
-    candidate = ZoneAssignment(
-        h3=body.h3,
-        branch=branch,
-        team_id=body.team_id,
-        advisor_id=body.advisor_id,
-        starts_on=body.starts_on,
-        ends_on=body.ends_on,
-    )
-    _check_assignment_people(session, candidate, assignment_id)
     row = session.get(ZoneAssignment, assignment_id) if assignment_id else None
     if assignment_id and (row is None or not row.active or row.branch != branch):
         raise HTTPException(403, "No puedes editar esa asignación")
@@ -632,58 +627,17 @@ def _period(start: date, end: date) -> str:
     return (since + until).strip()
 
 
-def _conflict_detail(session: Session, other: ZoneAssignment, h3: str) -> str:
+def _conflict_detail(session: Session, other: ZoneAssignment) -> str:
     zone = _zone_names(session).get(other.h3) or other.h3
     who = (
         session.get(Team, other.team_id).name
         if other.team_id
         else session.get(User, other.advisor_id).full_name
     )
-    period = _period(other.starts_on, other.ends_on)
-    if other.h3 == h3:
-        return (
-            f"{zone} ya está asignada a {who} {period}. Para sumar a alguien, agrégalo a ese "
-            "equipo o elige otras fechas."
-        )
-    return f"{who} ya trabaja {zone} {period}. Elige otras fechas o quita esa asignación primero."
-
-
-def _assignment_people(session: Session, row: ZoneAssignment):
-    if row.advisor_id:
-        return [(row.advisor_id, row.starts_on, row.ends_on)]
-    return [
-        (m.user_id, max(row.starts_on, m.starts_on), min(row.ends_on, m.ends_on))
-        for m in session.scalars(
-            select(TeamMember).where(
-                TeamMember.team_id == row.team_id,
-                TeamMember.starts_on <= row.ends_on,
-                TeamMember.ends_on >= row.starts_on,
-            )
-        )
-    ]
-
-
-def _check_assignment_people(session: Session, row: ZoneAssignment, exclude: int | None):
-    people = _assignment_people(session, row)
-    for other in session.scalars(
-        select(ZoneAssignment).where(
-            ZoneAssignment.active,
-            ZoneAssignment.branch == row.branch,
-            ZoneAssignment.id != (exclude or -1),
-            ZoneAssignment.starts_on <= row.ends_on,
-            ZoneAssignment.ends_on >= row.starts_on,
-        )
-    ):
-        for uid, start, end in people:
-            for oid, other_start, other_end in _assignment_people(session, other):
-                if uid == oid and start <= other_end and end >= other_start:
-                    name = session.get(User, uid).full_name
-                    zone = _zone_names(session).get(other.h3) or other.h3
-                    raise HTTPException(
-                        409,
-                        f"{name} ya trabaja {zone} {_period(other.starts_on, other.ends_on)}. "
-                        "Elige otras fechas o quita esa asignación primero.",
-                    )
+    return (
+        f"{who} ya tiene {zone} {_period(other.starts_on, other.ends_on)}. "
+        "Edita esa asignación para cambiar sus fechas."
+    )
 
 
 def save_team(session: Session, scope: Scope, body: TeamIn, team_id: int | None = None) -> TeamOut:
@@ -732,13 +686,6 @@ def save_team(session: Session, scope: Scope, body: TeamIn, team_id: int | None 
     for member in body.memberships:
         session.add(TeamMember(team_id=team.id, **member.model_dump()))
     session.flush()
-    for assignment in session.scalars(
-        select(ZoneAssignment).where(
-            ZoneAssignment.active,
-            ZoneAssignment.team_id == team.id,
-        )
-    ):
-        _check_assignment_people(session, assignment, assignment.id)
     return next(t for t in _teams(session, scope.branches()) if t.id == team.id)
 
 

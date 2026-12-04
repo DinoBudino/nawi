@@ -14,9 +14,14 @@ from nawi.services.zones import get_zone
 repo = DemoZoneRepository()
 
 
-def _item(name, kind="product", criteria=(), priority=50, active=True):
+def _item(name, kind="product", criteria=(), priority=50, active=True, action=None):
     return CatalogItemIn(
-        kind=kind, name=name, criteria=list(criteria), priority=priority, active=active
+        kind=kind,
+        name=name,
+        action=action,
+        criteria=list(criteria),
+        priority=priority,
+        active=active,
     )
 
 
@@ -68,7 +73,7 @@ def test_zone_card_uses_the_given_catalogue():
     assert detail.capture_actions == []
     default = get_zone(repo, h3, 0.4)
     assert default is not None and default.suggested_products
-    assert len(DEFAULT_CATALOG) == 8
+    assert len(DEFAULT_CATALOG) == 5
     # Only the Caja's own products, and no criterion on nearby lenders.
     products = [i.name for i in DEFAULT_CATALOG if i.kind == "product"]
     assert products and set(products) <= PRODUCT_NAMES
@@ -166,3 +171,41 @@ def test_the_caja_defines_its_capture_actions(client):
     nearby = action | {"criteria": [{"field": "competitors", "op": ">=", "value": 1}]}
     assert client.post("/api/catalog", json=nearby).status_code == 422
     assert client.delete(f"/api/catalog/{item_id}").status_code == 204
+
+
+def test_a_product_brings_its_capture_action():
+    """One criterion: the zones, the product and (optionally) how to capture there."""
+    record, extras = _zone(businesses=300)
+    many = [Criterion(field="businesses", op=">=", value=250)]
+    catalog = [
+        _item("Capital", criteria=many, priority=90, action="Barrido por cuadras"),
+        _item("Seguro", priority=80),  # no action: optional
+        _item("Feria", kind="action", priority=70),  # an action without a product
+        _item("Lejos", criteria=[Criterion(field="businesses", op=">=", value=10**6)],
+              action="Nunca"),
+    ]  # fmt: skip
+    products, actions, _, why = recommend(catalog, record, extras, certainty=0.7)
+    assert products == ["Capital", "Seguro"]
+    assert actions == ["Barrido por cuadras", "Feria"]
+    assert why["Barrido por cuadras"] == "para Capital: 300 negocios (criterio: ≥ 250)"
+    # An action alone never keeps an action field; blank actions are none.
+    assert _item("Feria", kind="action", action="x").action is None
+    assert _item("Capital", action="  ").action is None
+
+
+def test_catalog_api_saves_the_product_action(client):
+    body = {
+        "kind": "product",
+        "name": "Facilito",
+        "action": "Visita a ferias del mercado",
+        "criteria": [{"field": "population", "op": ">=", "value": 1}],
+        "priority": 100,
+    }
+    created = client.post("/api/catalog", json=body)
+    assert created.status_code == 201 and created.json()["action"] == body["action"]
+    h3 = client.get("/api/zones").json()["zones"][0]["h3"]
+    zone = client.get(f"/api/zones/{h3}").json()["zone"]
+    assert zone["capture_actions"][0] == "Visita a ferias del mercado"
+    cleared = client.put(f"/api/catalog/{created.json()['id']}", json=body | {"action": None})
+    assert cleared.status_code == 200 and cleared.json()["action"] is None
+    assert client.delete(f"/api/catalog/{created.json()['id']}").status_code == 204

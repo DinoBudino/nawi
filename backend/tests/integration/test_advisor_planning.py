@@ -61,28 +61,50 @@ def test_membership_periods_and_inclusive_overlap(planning):
     assert "Primera semana" in error.value.detail
 
 
-def test_assignment_dates_edit_removal_and_team_direct_conflict(planning):
+def test_zones_are_shared_and_an_advisor_works_several(planning):
     session, scope, uid = planning
     group = pilot.save_team(session, scope, team("Equipo de campo", uid, 1, 14))
-    cells = session.scalars(select(Cell.h3).limit(2)).all()
+    cells = session.scalars(select(Cell.h3).limit(3)).all()
     body = AssignmentIn(
         h3=cells[0], team_id=group.id, starts_on=date(2027, 1, 1), ends_on=date(2027, 1, 7)
     )
     assignment = pilot.create_assignment(session, scope, body)
+    # The same advisor, alone, in other zones on the same days: allowed.
     direct = AssignmentIn(
         h3=cells[1], advisor_id=uid, starts_on=date(2027, 1, 7), ends_on=date(2027, 1, 8)
     )
+    other = pilot.create_assignment(session, scope, direct)
+    third = pilot.create_assignment(session, scope, direct.model_copy(update={"h3": cells[2]}))
+    # Another advisor of the tienda, outside the team, in the team's zone on the same days.
+    colleague = session.scalar(
+        select(User.id).where(
+            User.role == "asesor", User.branch == scope.user.branch, User.id != uid
+        )
+    )
+    shared = pilot.create_assignment(
+        session, scope, direct.model_copy(update={"h3": cells[0], "advisor_id": colleague})
+    )
+    mine = [a.h3 for a in pilot.list_assignments(session, scope).assignments]
+    assert {cells[0], cells[1], cells[2]} <= set(mine) and mine.count(cells[0]) >= 2
+    # The same advisor twice in the same zone and days is a duplicate, naming who has it.
     with pytest.raises(HTTPException) as error:
         pilot.create_assignment(session, scope, direct)
-    assert error.value.status_code == 409
+    assert error.value.status_code == 409 and "ya tiene" in error.value.detail
+    # Later dates for the same advisor and zone: allowed.
+    later = pilot.create_assignment(
+        session,
+        scope,
+        direct.model_copy(update={"starts_on": date(2027, 2, 1), "ends_on": date(2027, 2, 5)}),
+    )
     updated = pilot.create_assignment(
         session, scope, body.model_copy(update={"ends_on": date(2027, 1, 6)}), assignment.id
     )
     assert updated.ends_on == date(2027, 1, 6)
-    other = pilot.create_assignment(session, scope, direct)
-    pilot.delete_assignment(session, scope, other.id)
+    for row in (other, third, shared, later):
+        pilot.delete_assignment(session, scope, row.id)
     session.flush()
-    assert other.id not in {a.id for a in pilot.list_assignments(session, scope).assignments}
+    left = {a.id for a in pilot.list_assignments(session, scope).assignments}
+    assert not {other.id, third.id, shared.id, later.id} & left
 
 
 def test_invalid_dates_and_foreign_advisor(planning):

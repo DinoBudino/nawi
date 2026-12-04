@@ -256,6 +256,7 @@ class CatalogItemRow(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str] = mapped_column(String(10))
     name: Mapped[str] = mapped_column(Text)
+    action: Mapped[str | None] = mapped_column(Text)  # a product's capture action, if any
     description: Mapped[str] = mapped_column(Text, server_default="")
     criteria: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
     priority: Mapped[int] = mapped_column(SmallInteger, server_default="50")

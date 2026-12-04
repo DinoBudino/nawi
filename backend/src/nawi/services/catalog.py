@@ -105,6 +105,7 @@ DEFAULT_CATALOG: list[CatalogItemIn] = [
     CatalogItemIn(
         kind="product",
         name="Microemprendedor Caja Trujillo",
+        action="Barrido por cuadras en el corredor comercial",
         description="Crédito para negocios.",
         criteria=[_c("businesses", ">=", 150)],
         priority=90,
@@ -112,6 +113,7 @@ DEFAULT_CATALOG: list[CatalogItemIn] = [
     CatalogItemIn(
         kind="product",
         name="+Negocios",
+        action="Alianza con la asociación de comerciantes de la zona",
         description="Crédito para negocios.",
         criteria=[_c("businesses", ">=", 250)],
         priority=80,
@@ -119,28 +121,12 @@ DEFAULT_CATALOG: list[CatalogItemIn] = [
     CatalogItemIn(
         kind="product",
         name="Empodérate Mujer",
+        action="Reunión con organizaciones vecinales para crédito grupal",
         description="Crédito para negocios.",
         criteria=[_c("inclusion", ">=", 40)],
         priority=70,
     ),
-    CatalogItemIn(
-        kind="action",
-        name="Barrido por cuadras en el corredor comercial",
-        criteria=[_c("businesses", ">=", 150)],
-        priority=80,
-    ),
-    CatalogItemIn(
-        kind="action",
-        name="Alianza con la asociación de comerciantes de la zona",
-        criteria=[_c("businesses", ">=", 250)],
-        priority=70,
-    ),
-    CatalogItemIn(
-        kind="action",
-        name="Reunión con organizaciones vecinales para crédito grupal",
-        criteria=[_c("inclusion", ">=", 40)],
-        priority=60,
-    ),
+    # Actions without a product: how to capture, whatever is offered.
     CatalogItemIn(
         kind="action",
         name="Campaña de ahorro diario con recaudadores",
@@ -202,20 +188,24 @@ def recommend(
     extras: ZoneExtras,
     certainty: float,
 ) -> tuple[list[str], list[str], dict[str, str], dict[str, str]]:
-    """Products and actions that apply to the zone (highest priority first) and why."""
+    """Products and actions that apply to the zone (highest priority first) and why.
+
+    A product's own capture action comes with it, under the same criteria."""
     products: dict[str, str] = {}
     actions: dict[str, str] = {}
     for item in sorted(items, key=lambda i: -i.priority):
         if not item.active:
             continue
-        target, limit = (
-            (products, MAX_PRODUCTS) if item.kind == "product" else (actions, MAX_ACTIONS)
-        )
-        if len(target) >= limit or item.name in target:
-            continue
         reason = _reason(item, record, extras, certainty)
-        if reason is not None:
-            target[item.name] = reason
+        if reason is None:
+            continue
+        if item.kind == "product":
+            if len(products) < MAX_PRODUCTS and item.name not in products:
+                products[item.name] = reason
+                if item.action and len(actions) < MAX_ACTIONS and item.action not in actions:
+                    actions[item.action] = f"para {item.name}: {reason}"
+        elif len(actions) < MAX_ACTIONS and item.name not in actions:
+            actions[item.name] = reason
     return list(products), list(actions), products, actions
 
 

@@ -87,7 +87,7 @@ En el servicio `nawi` → **Variables**:
 | `OPENAI_API_KEY` | tu clave | El asistente; sin ella responde en modo demo |
 | `OPENAI_MODEL` | `gpt-4o-mini` | |
 | `APP_PASSWORD` | una contraseña para el jurado | Toda la app la pide (usuario `nawi`) |
-| `CATALOG_READ_ONLY` | `true` | El catálogo se ve pero no se edita |
+| `CATALOG_READ_ONLY` | `false` | Con `false` el líder edita los criterios; `true` los deja en solo lectura |
 
 **Google Maps (opcional).** Sin esto se usa el mapa gratuito OpenFreeMap. Para usar Google Maps
 agrega también `VITE_GOOGLE_MAPS_API_KEY` y `VITE_GOOGLE_MAPS_MAP_ID` (ver
@@ -184,7 +184,7 @@ terminar.
    | `OPENAI_API_KEY` | tu clave |
    | `OPENAI_MODEL` | `gpt-4o-mini` |
    | `APP_PASSWORD` | contraseña para el jurado (usuario `nawi`) |
-   | `CATALOG_READ_ONLY` | `true` |
+   | `CATALOG_READ_ONLY` | `false` (con `true` nadie puede guardar criterios) |
    | `STATIC_DIR` | `/app/frontend/dist` (ya viene en la imagen; ponerlo no hace daño) |
 
 5. **Google Maps (opcional):** en **Environment → Build-time Arguments** (no en las variables
@@ -205,7 +205,7 @@ terminar.
 ### D6 · Probar
 
 Igual que el paso 5 de Railway: el enlace pide usuario `nawi` y la contraseña, hay **143 zonas
-rentables**, el asistente responde con IA y el catálogo está en solo lectura.
+rentables**, el asistente responde con IA y el líder puede guardar un criterio (Criterios → Guardar criterio).
 
 **Actualizar:** activa **Auto Deploy** en la aplicación para que cada push a la rama se despliegue,
 o pulsa **Deploy** a mano. Para datos nuevos, repite D3 con un respaldo nuevo.
@@ -216,7 +216,7 @@ o pulsa **Deploy** a mano. Para datos nuevos, repite D3 con un respaldo nuevo.
 docker build -t nawi .
 docker run --rm -p 8080:8000 \
   -e DATABASE_URL=postgresql://nawi:nawi_local@host.docker.internal:5432/nawi \
-  -e APP_PASSWORD=prueba123 -e CATALOG_READ_ONLY=true nawi
+  -e APP_PASSWORD=prueba123 nawi
 # http://localhost:8080 · usuario nawi · contraseña prueba123
 ```
 

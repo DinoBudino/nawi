@@ -178,6 +178,8 @@ export type Criterion = { field: CriterionField; op: '>=' | '<='; value: number 
 export type CatalogItemIn = {
   kind: CatalogKind
   name: string
+  /** A product's capture action (one per product); always null for an action alone. */
+  action?: string | null
   description: string
   criteria: Criterion[]
   priority: number
