@@ -32,6 +32,12 @@ export const SearchIcon = icon(
   </>,
 )
 export const CloseIcon = icon(<path d="M6 6l12 12M18 6 6 18" />)
+export const PencilIcon = icon(
+  <>
+    <path d="m4 20 4.2-.9L19 8.3a2 2 0 0 0-2.8-2.8L5.4 16.3 4 20Z" />
+    <path d="m14.8 6.9 2.8 2.8" />
+  </>,
+)
 export const TrashIcon = icon(
   <>
     <path d="M4.5 7h15M9 7V4.5h6V7M6.5 7l.8 12a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12M10 10.5v6M14 10.5v6" />

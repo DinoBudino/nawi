@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { normalize } from '../text'
 import { api, type Assignment, type AssignmentsResponse, type Team, type TeamInput } from '../api'
 import { useSession } from '../session'
@@ -6,9 +6,13 @@ import { Modal } from './Modal'
 import { ModalPresence } from './ModalPresence'
 import { AssignModal } from './AssignModal'
 import { Combobox } from '../components/filters/Combobox'
-import { CalendarIcon, InfoIcon, PersonAddIcon, PersonIcon, TeamIcon, TrashIcon } from '../components/icons'
+import { CalendarIcon, InfoIcon, PencilIcon, PersonAddIcon, PersonIcon, TeamIcon, TrashIcon } from '../components/icons'
 import { formatDate } from './labels'
 import { LoadingState } from './LoadingState'
+
+type TeamMemberDraft = TeamInput['memberships'][number] & { uiId: number; removing?: boolean }
+type TeamDraft = { id: number | null; value: { name: string; memberships: TeamMemberDraft[] } }
+const MEMBER_EXIT_MS = 180
 
 export function AssignmentsView({ version, onChanged }: { version: number; onChanged: () => void }) {
   const { user } = useSession()
@@ -16,7 +20,8 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
   const [loadedVersion, setLoadedVersion] = useState(-1)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
-  const [team, setTeam] = useState<{ id: number | null; value: TeamInput } | null>(null)
+  const [team, setTeam] = useState<TeamDraft | null>(null)
+  const nextMemberId = useRef(0)
   const [assignment, setAssignment] = useState<Assignment | null>(null)
   const [busy, setBusy] = useState(false)
   const leader = user.role === 'lider'
@@ -33,7 +38,13 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
       .finally(() => { if (current) setLoadedVersion(version) })
     return () => { current = false }
   }, [version])
-  const edit = (t?: Team) => { setError(''); setTeam({ id: t?.id ?? null, value: t ? { name: t.name, memberships: t.memberships } : { name: '', memberships: [] } }) }
+  const edit = (t?: Team) => { setError(''); setTeam({ id: t?.id ?? null, value: { name: t?.name ?? '', memberships: (t?.memberships ?? []).map((m) => ({ ...m, uiId: ++nextMemberId.current })) } }) }
+  const removeMember = (uiId: number) => {
+    setTeam((current) => current && { ...current, value: { ...current.value, memberships: current.value.memberships.map((m) => m.uiId === uiId ? { ...m, removing: true } : m) } })
+    window.setTimeout(() => {
+      setTeam((current) => current && { ...current, value: { ...current.value, memberships: current.value.memberships.filter((m) => m.uiId !== uiId) } })
+    }, MEMBER_EXIT_MS)
+  }
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true); setError('')
     try { await action(); setTeam(null); setAssignment(null); onChanged() }
@@ -55,7 +66,7 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
             <span className="team-summary-icon"><TeamIcon size={20} /></span>
             <div><span className="sec">Equipo</span><h3>{t.name}</h3></div>
           </div>
-          {leader && <button className="btn ghost team-summary-edit" aria-label={`Editar equipo ${t.name}`} onClick={() => edit(t)}>Editar</button>}
+          {leader && <button className="btn ghost square team-summary-edit" aria-label={`Editar equipo ${t.name}`} title={`Editar equipo ${t.name}`} onClick={() => edit(t)}><PencilIcon size={17} /></button>}
         </div>
         <div className="team-summary-members">
           <span className="sec">Integrantes</span>
@@ -115,12 +126,13 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
     </section>
     <ModalPresence open={Boolean(team)}>
     {team && <Modal wide title={team.id ? 'Editar equipo' : 'Crear equipo'} onClose={() => setTeam(null)}>
-      <form className="team-form" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveTeam(team.id, team.value)) }}>
+      <form className="team-form" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveTeam(team.id, { name: team.value.name, memberships: team.value.memberships.map(({ user_id, starts_on, ends_on }) => ({ user_id, starts_on, ends_on })) })) }}>
         <fieldset disabled={busy}>
           <label className="field">Nombre del equipo<input className="input" required minLength={2} maxLength={80} value={team.value.name} onChange={(e) => setTeam({ ...team, value: { ...team.value, name: e.target.value } })} /></label>
-          {team.value.memberships.map((m, i) => {
-            const change = (patch: Partial<typeof m>) => setTeam({ ...team, value: { ...team.value, memberships: team.value.memberships.map((x, j) => i === j ? { ...x, ...patch } : x) } })
-            return <div className="team-member" key={i}>
+          <div className="team-members-grid">{team.value.memberships.map((m, i) => {
+            const change = (patch: Partial<typeof m>) => setTeam((current) => current && { ...current, value: { ...current.value, memberships: current.value.memberships.map((x) => x.uiId === m.uiId ? { ...x, ...patch } : x) } })
+            return <div className={`team-member${m.removing ? ' is-leaving' : ''}`} key={m.uiId}>
+              <span className="sec">Integrante {i + 1}</span>
               <div className="team-fields">
                 <div className="field team-choice">
                   <span className="label">Asesor</span>
@@ -131,14 +143,14 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
                 <label className="field">Hasta<input className="input" type="date" required value={m.ends_on} min={m.starts_on || undefined} onChange={(e) => change({ ends_on: e.target.value })} /></label>
               </div>
               <div className="team-member-actions">
-                <button type="button" className="btn danger" onClick={() => setTeam({ ...team, value: { ...team.value, memberships: team.value.memberships.filter((_, j) => i !== j) } })}><TrashIcon size={17} />Quitar miembro</button>
+                <button type="button" className="btn danger" disabled={m.removing} onClick={() => removeMember(m.uiId)}><TrashIcon size={17} />Quitar miembro</button>
               </div>
             </div>
-          })}
+          })}</div>
           {error && <p className="error" role="alert">{error}</p>}
           <div className="team-form-actions">
-            <button type="button" className="btn ghost" onClick={() => setTeam({ ...team, value: { ...team.value, memberships: [...team.value.memberships, { user_id: 0, starts_on: '', ends_on: '' }] } })}><PersonAddIcon size={17} />Agregar asesor / período</button>
-            <button className="btn primary" type="submit" disabled={team.value.memberships.some((m) => !m.user_id)}>Guardar equipo</button>
+            <button type="button" className="btn ghost" onClick={() => setTeam((current) => current && { ...current, value: { ...current.value, memberships: [...current.value.memberships, { uiId: ++nextMemberId.current, user_id: 0, starts_on: '', ends_on: '' }] } })}><PersonAddIcon size={17} />Agregar asesor / período</button>
+            <button className="btn primary" type="submit" disabled={team.value.memberships.some((m) => !m.user_id || m.removing)}>Guardar equipo</button>
           </div>
         </fieldset>
       </form>
