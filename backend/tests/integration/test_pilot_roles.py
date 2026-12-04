@@ -124,6 +124,12 @@ def test_zone_businesses():
     body = head.get(f"/api/zones/{h3}/businesses").json()
     assert body["total"] == len(body["businesses"]) > 0
     assert all(b["owner_name"] is None or b["is_natural_person"] for b in body["businesses"])
+    # The list explains the zone card's figure: its parts add up to it.
+    if body["estimate"]:
+        e = body["estimate"]
+        parts = e["located"] + e["approximate"] + e["unplaced"] + e["osm"]
+        assert abs(parts - e["estimate"]) <= 1
+        assert e["located"] == body["total"] - body["by_level"].get("urbanizacion", 0)
     csv = head.get(f"/api/zones/{h3}/businesses", params={"format": "csv"})
     assert csv.headers["content-type"].startswith("text/csv")
 

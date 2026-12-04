@@ -886,9 +886,15 @@ input.search[type='date'], input.search[type='number'] { min-width: 0; color: va
 .kpi-btn { text-align: left; font: inherit; color: inherit; cursor: pointer; border: 1px solid transparent; }
 .kpi-btn:hover { border-color: var(--brand); }
 .kpi-btn em u { color: var(--brand); text-decoration: none; font-weight: 600; }
-.biz-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; min-height: 0; }
+.biz-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; min-height: 0; flex-shrink: 0; }  /* in the flex modal body it would shrink and crush the stats row */
 .biz-stats { grid-column: 1 / -1; flex-wrap: nowrap; overflow-x: auto; }
 .biz-stats > .stat { flex: 1 0 150px; min-width: 0; }
+.biz-estimate table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.biz-estimate td { padding: 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.biz-estimate td small { display: block; color: var(--muted); font-size: 12px; }
+.biz-estimate td.mono { text-align: right; padding-left: 12px; white-space: nowrap; }
+.biz-estimate tr.total td { border-bottom: 0; font-weight: 700; }
+.biz-table tr.biz-group td { background: var(--alt); position: static; }
 .biz-side { display: flex; flex-direction: column; gap: 12px; }
 .biz-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .row.wrap.biz-toolbar { align-items: center; }

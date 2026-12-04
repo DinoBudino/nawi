@@ -398,10 +398,24 @@ export type Business = {
   lng: number | null
 }
 
+/** How the zone card's business estimate adds up. */
+export type BusinessesEstimate = {
+  estimate: number
+  /** Placed in the zone by door or street. */
+  located: number
+  /** Share of those placed only at an urbanización centre, here or in a neighbouring zone. */
+  approximate: number
+  /** Share of the district's unplaced businesses, spread by buildings. */
+  unplaced: number
+  /** OpenStreetMap businesses counted on top. */
+  osm: number
+}
+
 export type BusinessesResponse = {
   h3: string
   total: number
   by_level: Partial<Record<GeocodeLevel, number>>
+  estimate?: BusinessesEstimate | null
   businesses: Business[]
   field: FieldBusiness[]
   district: string | null

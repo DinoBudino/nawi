@@ -10,7 +10,7 @@ export const DRIVER_LABELS: Record<DriverFeature, string> = {
   built_up_growth: 'Crecimiento urbano',
   income_per_capita: 'Ingreso por habitante',
   years_of_education: 'Años de educación',
-  formal_businesses: 'Negocios formales',
+  formal_businesses: 'Empresas registradas',
 }
 
 export const WEEKDAY_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']

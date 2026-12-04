@@ -650,10 +650,21 @@ class FieldBusinessOut(BaseModel):
     lng: float | None
 
 
+class BusinessesEstimate(BaseModel):
+    """How the zone card's business estimate adds up (see modeling.cells.spread_by_location)."""
+
+    estimate: int  # the zone card's figure
+    located: int  # placed in the zone by door or street
+    approximate: float  # share of those placed only at an urbanización centre, here or nearby
+    unplaced: float  # share of the district's unplaced businesses, spread by buildings
+    osm: int  # OpenStreetMap businesses counted on top
+
+
 class BusinessesResponse(BaseModel):
     h3: str
     total: int
     by_level: dict[str, int]
+    estimate: BusinessesEstimate | None = None
     businesses: list[BusinessOut]
     field: list[FieldBusinessOut] = []  # found by advisors in the field
     district: str | None = None

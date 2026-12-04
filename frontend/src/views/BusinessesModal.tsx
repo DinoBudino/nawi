@@ -1,11 +1,12 @@
 import { cellToBoundary } from 'h3-js'
-import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, Fragment, useEffect, useMemo, useState } from 'react'
 import { Layer, Map, Source } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {
   api,
   ApiError,
   type Business,
+  type BusinessesEstimate,
   type BusinessesResponse,
   type FieldBusiness,
   type GeocodeLevel,
@@ -104,6 +105,8 @@ export function BusinessesModal({
     )
   }, [data, q, onlyOwners])
 
+  const approximate = data?.by_level.urbanizacion ?? 0
+
   const exportCsv = () => {
     const head = ['RUC', 'Nombre o razón social', 'Dueño', 'Fuente del dueño', 'Dirección', 'Distrito', 'Precisión', 'Latitud', 'Longitud']
     const rows = shown.map((b) =>
@@ -122,21 +125,27 @@ export function BusinessesModal({
       : []
     downloadText(
       `nawi-negocios-${fileName(zoneName)}.csv`,
-      ['# Fuente: padrón RUC de SUNAT (contribuyentes activos). Ubicación aproximada.', csvRow(head), ...rows, ...fieldRows].join('\n'),
+      ['# Fuente: padrón RUC de SUNAT (contribuyentes activos, domicilio fiscal). Ubicación aproximada.', csvRow(head), ...rows, ...fieldRows].join('\n'),
     )
   }
 
   return (
-    <Modal title={`Negocios formales · ${zoneName}`} kicker="Padrón RUC de SUNAT" wide onClose={onClose}>
+    <Modal title={`Empresas registradas · ${zoneName}`} kicker="Padrón RUC de SUNAT" wide onClose={onClose}>
       {error && <p className="error">{error}</p>}
       {!data && !error && <p className="small">Cargando…</p>}
       {data && (
         <div className="biz-layout">
           <div className="stat-row biz-stats">
             <div className="stat">
-              <small>Registrados aquí</small>
-              <b>{data.total.toLocaleString('es-PE')}</b>
+              <small>Ubicados en la zona</small>
+              <b>{(data.total - approximate).toLocaleString('es-PE')}</b>
             </div>
+            {approximate > 0 && (
+              <div className="stat">
+                <small>Aproximados (solo urbanización)</small>
+                <b>{approximate.toLocaleString('es-PE')}</b>
+              </div>
+            )}
             <div className="stat">
               <small>Con dueño conocido</small>
               <b>{data.businesses.filter((b) => b.owner_name).length}</b>
@@ -170,24 +179,20 @@ export function BusinessesModal({
                 </li>
               )}
             </ul>
-            {estimate != null && (
-              <p className="small">
-                <b>¿Por qué la ficha dice ~{estimate.toLocaleString('es-PE')} y aquí hay{' '}
-                {data.total.toLocaleString('es-PE')}?</b> La lista cuenta cada negocio cuya dirección cae en la zona.
-                {(data.by_level.urbanizacion ?? 0) > 0 && (
-                  <>
-                    {' '}
-                    De ellos, {(data.by_level.urbanizacion ?? 0).toLocaleString('es-PE')} se ubicaron solo por el centro
-                    de su urbanización; como no sabemos en qué cuadra están, la estimación los reparte entre esta zona y
-                    sus 6 vecinas.
-                  </>
-                )}{' '}
-                La estimación suma además, repartidos por edificios, los negocios del distrito que no se pudieron
-                ubicar, y los de OpenStreetMap.
-              </p>
+            {data.estimate ? (
+              <EstimateBreakdown estimate={data.estimate} approximate={approximate} />
+            ) : (
+              estimate != null && (
+                <p className="small">
+                  La ficha estima ~{estimate.toLocaleString('es-PE')}: suma además los negocios del distrito que no se
+                  pudieron ubicar y los de OpenStreetMap.
+                </p>
+              )
             )}
             <p className="small">
-              Ubicación aproximada: SUNAT solo publica la dirección escrita, que ubicamos con calles y urbanizaciones de
+              Son empresas con su <b>domicilio fiscal</b> en la zona, no necesariamente tiendas: varias pueden declarar
+              la misma oficina. Las bodegas y negocios de personas naturales casi no aparecen, porque SUNAT no publica su
+              dirección. Ubicación aproximada: SUNAT solo publica la dirección escrita, que ubicamos con calles y urbanizaciones de
               OpenStreetMap. SUNAT solo da el dueño de personas naturales (RUC 10); el de las empresas y los negocios
               informales los completan los asesores en campo.
             </p>
@@ -220,8 +225,22 @@ export function BusinessesModal({
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.slice(0, 300).map((b) => (
-                    <Row key={b.ruc} b={b} onHover={setHover} />
+                  {shown.slice(0, 300).map((b, i, rows) => (
+                    <Fragment key={b.ruc}>
+                      {b.geocode_level === 'urbanizacion' && rows[i - 1]?.geocode_level !== 'urbanizacion' && (
+                        <tr className="static biz-group">
+                          <td colSpan={4}>
+                            <b>Aproximados · {approximate.toLocaleString('es-PE')}</b>
+                            <span className="small">
+                              {' '}
+                              Solo sabemos su urbanización, no la cuadra: la ficha cuenta una parte aquí y el resto en
+                              las 6 zonas vecinas.
+                            </span>
+                          </td>
+                        </tr>
+                      )}
+                      <Row b={b} onHover={setHover} />
+                    </Fragment>
                   ))}
                   {shown.length === 0 && (
                     <tr className="static">
@@ -250,6 +269,47 @@ export function BusinessesModal({
         </div>
       )}
     </Modal>
+  )
+}
+
+/** How the zone card's figure adds up, line by line, so the card and this list agree. */
+function EstimateBreakdown({ estimate: e, approximate }: { estimate: BusinessesEstimate; approximate: number }) {
+  const n = (value: number) => Math.round(value).toLocaleString('es-PE')
+  const lines: [string, number, string][] = [
+    ['Ubicados en la zona', e.located, 'por su puerta o su calle'],
+    [
+      'Parte de los aproximados',
+      e.approximate,
+      approximate > 0
+        ? `los ${n(approximate)} de esta zona y los de sus vecinas se reparten entre 7 zonas`
+        : 'de las urbanizaciones vecinas, repartidos entre 7 zonas',
+    ],
+    ['Parte de los no ubicados', e.unplaced, 'negocios del distrito sin ubicar, repartidos por edificios'],
+    ['OpenStreetMap', e.osm, 'negocios del mapa, sumados aparte'],
+  ]
+  return (
+    <div className="biz-estimate">
+      <p className="small">
+        <b>Cómo se llega a los ~{n(e.estimate)} de la ficha</b>
+      </p>
+      <table>
+        <tbody>
+          {lines.map(([label, value, help]) => (
+            <tr key={label}>
+              <td>
+                {label}
+                <small>{help}</small>
+              </td>
+              <td className="mono">{n(value)}</td>
+            </tr>
+          ))}
+          <tr className="total">
+            <td>Estimado en la ficha</td>
+            <td className="mono">~{n(e.estimate)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   )
 }
 

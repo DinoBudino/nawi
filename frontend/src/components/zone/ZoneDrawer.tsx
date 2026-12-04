@@ -33,7 +33,7 @@ function compared(pct: number | null): string {
   return pct >= 100 ? 'la mayor del ranking' : `más que el ${pct} % de las zonas`
 }
 
-/** Mid-sentence label: lower-case first letter only ("negocios formales"). */
+/** Mid-sentence label: lower-case first letter only ("empresas registradas"). */
 const inSentence = (label: string) => label.charAt(0).toLowerCase() + label.slice(1)
 
 function thousands(soles: number): string {
@@ -153,14 +153,14 @@ export function ZoneDrawer(props: Props) {
           <button
             className="kpi tint biz kpi-btn"
             onClick={() => setShowBusinesses(true)}
-            aria-label="Ver el detalle de los negocios formales de la zona"
+            aria-label="Ver el detalle de las empresas registradas en la zona"
           >
             <small>
-              <i className="ico" aria-hidden>▣</i>Negocios
+              <i className="ico" aria-hidden>▣</i>Empresas
             </small>
             <b>~{n(zone.businesses)}</b>
             <em>
-              estimados (SUNAT y OpenStreetMap)
+              registradas en SUNAT, más negocios de OpenStreetMap
               {placed && (
                 <>
                   {' · '}
