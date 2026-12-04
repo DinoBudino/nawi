@@ -11,7 +11,7 @@ import {
 } from '../../filters'
 import type { MapMetric } from '../map/metrics'
 import { METRICS } from '../map/metrics'
-import { ClockIcon, DownloadIcon, EraserIcon, FileCsvIcon, FilePdfIcon, LayersIcon, PinIcon, StoreIcon } from '../icons'
+import { ClockIcon, CloseIcon, DownloadIcon, FileCsvIcon, FilePdfIcon, LayersIcon, PinIcon, StoreIcon } from '../icons'
 import { useSession } from '../../session'
 import { Combobox } from './Combobox'
 import { LayerSelector } from './LayerSelector'
@@ -143,10 +143,10 @@ export function FilterBar(props: Props) {
           className="btn ghost tool clear-btn"
           onClick={props.onClearAll}
           disabled={!props.changed}
-          title={changes.length ? `Limpiar estos cambios: ${clearDescription}` : 'No hay cambios que limpiar'}
-          aria-describedby="map-filter-changes"
+          aria-label={`Limpiar filtros${changes.length ? ` (${changes.length} cambios)` : ''}`}
+          title={changes.length ? `Limpiar estos cambios: ${clearDescription}` : undefined}
         >
-          <EraserIcon size={16} /> Limpiar
+          <CloseIcon size={18} />
           {changes.length > 0 && <span className="count-badge">{changes.length}</span>}
         </button>
 
@@ -192,22 +192,6 @@ export function FilterBar(props: Props) {
             )}
           </Popover>
         </div>
-      </div>
-      <div id="map-filter-changes" className="map-filter-changes" aria-live="polite">
-        <span className="small">Solo zonas con estimación confiable · Condición fija, no se elimina con «Limpiar».</span>
-        {changes.length ? (
-          <>
-            <span className="small">Cambios aplicados · «Limpiar» restablece:</span>
-            <ul>
-              {changes.map((c) => (
-                <li key={`${c.label}-${c.value}`}>
-                  <strong>{c.label}: {c.value}</strong>
-                  <span>Al limpiar: {c.reset}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : <span className="small">Vista inicial · No hay cambios que limpiar.</span>}
       </div>
     </section>
   )

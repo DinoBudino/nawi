@@ -612,10 +612,8 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .fb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .fb-export { margin-left: auto; }
 .clear-btn:disabled { opacity: 0.5; cursor: default; }
-.map-filter-changes { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.map-filter-changes ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.map-filter-changes li { display: flex; flex-direction: column; gap: 3px; padding: 7px 10px; border: 1px solid var(--brand); border-radius: 8px; background: var(--brand-soft); color: var(--brand-ink); font-size: 12px; }
-.map-filter-changes strong { font-weight: 600; }
+.btn.tool.clear-btn { position: relative; width: 38px; padding: 0; flex: none; }
+.clear-btn .count-badge { position: absolute; top: -6px; right: -6px; }
 .fb-title { font: 600 14px 'Archivo', system-ui, sans-serif; color: var(--ink); padding-right: 2px; white-space: nowrap; }
 .fb-sep { width: 1px; height: 24px; background: var(--btn-line); opacity: 0.7; flex: none; }
 
