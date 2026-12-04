@@ -3,6 +3,7 @@ import { api, DRIVER_LABELS, type BusinessesResponse, type Zone, type ZoneDetail
 import { certaintyLabel } from '../../filters'
 import { formatMargin, formatMinutes, formatNumber } from '../../format'
 import { BusinessesModal } from '../../views/BusinessesModal'
+import { ModalPresence } from '../../views/ModalPresence'
 
 type Props = {
   zone: ZoneDetail
@@ -264,17 +265,19 @@ export function ZoneDrawer(props: Props) {
           Comparar con la n.º {compareRank}
         </button>
       </footer>
-      {showBusinesses && (
-        <BusinessesModal
-          h3={zone.h3}
-          outline={zone.outline}
-          zoneName={zone.name}
-          estimate={zone.businesses}
-          preloaded={placed ?? undefined}
-          onChange={(data) => setLocated({ h3: zone.h3, data })}
-          onClose={() => setShowBusinesses(false)}
-        />
-      )}
+      <ModalPresence open={showBusinesses}>
+        {showBusinesses && (
+          <BusinessesModal
+            h3={zone.h3}
+            outline={zone.outline}
+            zoneName={zone.name}
+            estimate={zone.businesses}
+            preloaded={placed ?? undefined}
+            onChange={(data) => setLocated({ h3: zone.h3, data })}
+            onClose={() => setShowBusinesses(false)}
+          />
+        )}
+      </ModalPresence>
     </aside>
   )
 }

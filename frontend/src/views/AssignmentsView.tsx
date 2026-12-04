@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type Assignment, type AssignmentsResponse, type Team, type TeamInput } from '../api'
 import { useSession } from '../session'
 import { Modal } from './Modal'
+import { ModalPresence } from './ModalPresence'
 import { AssignModal } from './AssignModal'
 import { Combobox } from '../components/filters/Combobox'
 import { formatDate } from './labels'
@@ -49,6 +50,7 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
           <button className="btn ghost" disabled={busy} onClick={() => void run(() => api.unassign(a.id))}>Quitar asignación</button></div>}</td>
       </tr>)}</tbody></table></div>
     </section>
+    <ModalPresence open={Boolean(team)}>
     {team && <Modal wide title={team.id ? 'Editar equipo' : 'Crear equipo'} onClose={() => setTeam(null)}>
       <form onSubmit={(e) => { e.preventDefault(); void run(() => api.saveTeam(team.id, team.value)) }}>
         <fieldset disabled={busy}>
@@ -69,6 +71,9 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
         </fieldset>
       </form>
     </Modal>}
-    {assignment && <AssignModal h3={assignment.h3} assignment={assignment} onClose={() => setAssignment(null)} onAssigned={() => { setAssignment(null); onChanged() }} />}
+    </ModalPresence>
+    <ModalPresence open={Boolean(assignment)}>
+      {assignment && <AssignModal h3={assignment.h3} assignment={assignment} onClose={() => setAssignment(null)} onAssigned={() => { setAssignment(null); onChanged() }} />}
+    </ModalPresence>
   </div>
 }

@@ -134,6 +134,18 @@ $Api = Start-Process -FilePath 'uv' -ArgumentList 'run', 'nawi', 'api' `
     -WorkingDirectory (Join-Path $Root 'backend') -NoNewWindow -PassThru
 
 try {
+    $ApiReady = $false
+    for ($Attempt = 0; $Attempt -lt 60; $Attempt++) {
+        if ($Api.HasExited) { throw 'The API exited before it became ready.' }
+        try {
+            $Health = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/api/health' `
+                -UseBasicParsing -TimeoutSec 2
+            if ($Health.StatusCode -eq 200) { $ApiReady = $true; break }
+        } catch {
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    if (-not $ApiReady) { throw 'The API did not become ready on port 8000.' }
     Run npm run dev
 } finally {
     # /T also stops the Python process that uv launched.

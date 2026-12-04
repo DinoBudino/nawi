@@ -6,6 +6,7 @@ import { Combobox } from '../components/filters/Combobox'
 import { useSession } from '../session'
 import { csvRow, formatDate, formatPct, formatSoles, STATUS_CLASS, STATUS_LABELS } from './labels'
 import { PersonModal } from './PersonModal'
+import { ModalPresence } from './ModalPresence'
 import { PRODUCT_GROUPS } from './products'
 
 const STATUSES = Object.keys(STATUS_LABELS) as AccountingStatus[]
@@ -170,13 +171,15 @@ export function PortfolioView() {
           </table>
         </div>
       </section>
-      {open && (
-        <PersonModal
-          target={{ kind: 'client', operation: open }}
-          onClose={() => setOpen(null)}
-          onRecorded={() => setVersion((v) => v + 1)}
-        />
-      )}
+      <ModalPresence open={Boolean(open)}>
+        {open && (
+          <PersonModal
+            target={{ kind: 'client', operation: open }}
+            onClose={() => setOpen(null)}
+            onRecorded={() => setVersion((v) => v + 1)}
+          />
+        )}
+      </ModalPresence>
     </div>
   )
 }

@@ -250,9 +250,6 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); ou
   0%, 82%, 91%, 100% { opacity: 0; }
   83%, 90% { opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .piggy-sprite-frame { animation: none; }
-}
 .assistant-reply .bubble.assistant { min-width: 0; max-width: calc(100% - 44px); overflow-wrap: anywhere; }
 .bubble { padding: 11px 14px; font-size: 14px; line-height: 1.5; max-width: 92%; white-space: pre-line; }
 .bubble.assistant { background: var(--alt); align-self: flex-start; border-radius: 14px 14px 14px 4px; }
@@ -307,6 +304,14 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); ou
 .table-btn { width: 100%; font-size: 13px; padding: 8px 12px; flex: none; }
 
 .backdrop { position: fixed; inset: 0; z-index: 20; background: var(--backdrop); display: flex; align-items: center; justify-content: center; padding: 32px; }
+.modal-backdrop.modal-enter { animation: modal-backdrop-in 220ms ease-out both; }
+.modal-backdrop.modal-exit { pointer-events: none; animation: modal-backdrop-out 180ms ease-in both; }
+.modal-enter > .modal { animation: modal-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.modal-exit > .modal { animation: modal-out 180ms ease-in both; }
+@keyframes modal-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(12px) scale(0.975); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes modal-out { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(8px) scale(0.985); } }
 .modal { width: min(980px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 14px; padding: 22px 26px; }
 .modal header { align-items: flex-start; }
 .modal h2 { margin: 4px 0 0; font-size: 20px; }

@@ -4,6 +4,7 @@ import { downloadText } from '../format'
 import { useSession } from '../session'
 import { csvRow, formatSoles, RATING_CLASS, RESULT_LABELS } from './labels'
 import { PersonModal } from './PersonModal'
+import { ModalPresence } from './ModalPresence'
 import { Stat } from './PortfolioView'
 
 const PAGE = 100
@@ -121,9 +122,9 @@ export function ProspectsView() {
           </button>
         )}
       </section>
-      {open && (
-        <PersonModal target={{ kind: 'prospect', dni: open }} onClose={() => setOpen(null)} onRecorded={() => setVersion((v) => v + 1)} />
-      )}
+      <ModalPresence open={Boolean(open)}>
+        {open && <PersonModal target={{ kind: 'prospect', dni: open }} onClose={() => setOpen(null)} onRecorded={() => setVersion((v) => v + 1)} />}
+      </ModalPresence>
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { certaintyLabel } from '../../filters'
 import { formatMargin, formatMinutes, formatNumber } from '../../format'
 import { normalize } from '../../text'
 import { CloseIcon, FileCsvIcon } from '../icons'
+import { useModalOpen } from '../../views/modalOpen'
 
 type SortKey = 'priority' | 'name' | 'minutes' | 'gap' | 'margin' | 'certainty'
 
@@ -39,11 +40,13 @@ type Props = {
 
 /** Every zone in the current filters, sortable and searchable. Opening a row shows it on the map. */
 export function ZonesTable({ zones, selected, onSelect, onClose, onExport }: Props) {
+  const open = useModalOpen()
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'priority', asc: false })
   const [search, setSearch] = useState('')
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [])
   useEffect(() => {
+    if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.stopImmediatePropagation() // closes only the table, not the zone card behind it
@@ -51,7 +54,7 @@ export function ZonesTable({ zones, selected, onSelect, onClose, onExport }: Pro
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  }, [onClose, open])
 
   // Rank by priority, whatever the table is sorted by.
   const rank = useMemo(() => new Map(zones.map((z, i) => [z.h3, i + 1])), [zones])
@@ -72,7 +75,7 @@ export function ZonesTable({ zones, selected, onSelect, onClose, onExport }: Pro
 
   // In <body>: inside the map's cards the modal would sit under the filter bar.
   return createPortal(
-    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`backdrop modal-backdrop ${open ? 'modal-enter' : 'modal-exit'}`} aria-hidden={!open} onMouseDown={(e) => open && e.target === e.currentTarget && onClose()}>
       <div className="modal card" role="dialog" aria-modal="true" aria-label="Tabla de zonas priorizadas">
         <header className="between">
           <div>

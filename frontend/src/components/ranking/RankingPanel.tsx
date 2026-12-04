@@ -3,6 +3,7 @@ import type { RankingPageQuery, Zone, ZonesSummary } from '../../api'
 import { ChevronIcon, ListIcon } from '../icons'
 import { ZoneList } from './ZoneList'
 import { ZonesTable } from './ZonesTable'
+import { ModalPresence } from '../../views/ModalPresence'
 
 type Props = {
   zones: Zone[]
@@ -53,18 +54,20 @@ export function RankingPanel({ zones, summary, selected, error, query, onSelect,
           </div>
         </div>
       </section>
-      {tableOpen && (
-        <ZonesTable
-          zones={zones}
-          selected={selected}
-          onSelect={(h3) => {
-            onSelect(h3)
-            setTableOpen(false)
-          }}
-          onClose={() => setTableOpen(false)}
-          onExport={onExportCsv}
-        />
-      )}
+      <ModalPresence open={tableOpen}>
+        {tableOpen && (
+          <ZonesTable
+            zones={zones}
+            selected={selected}
+            onSelect={(h3) => {
+              onSelect(h3)
+              setTableOpen(false)
+            }}
+            onClose={() => setTableOpen(false)}
+            onExport={onExportCsv}
+          />
+        )}
+      </ModalPresence>
     </>
   )
 }

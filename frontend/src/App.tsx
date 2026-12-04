@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, type Branch, type MapAction } from './api'
 import { CatalogModal } from './components/catalog/CatalogModal'
+import { ModalPresence } from './views/ModalPresence'
 import { AssistantPanel, type AssistantRequest } from './components/assistant/AssistantPanel'
 import { compareTarget } from './components/assistant/questions'
 import { MapView } from './components/map/MapView'
@@ -251,7 +252,9 @@ export default function App({
         chatOpen={chatOpen}
         onToggleChat={toggleChat}
       />
-      {catalogOpen && canSeeCatalog && <CatalogModal onClose={() => setCatalogOpen(false)} onChanged={catalogChanged} />}
+      <ModalPresence open={catalogOpen && canSeeCatalog}>
+        {catalogOpen && canSeeCatalog && <CatalogModal onClose={() => setCatalogOpen(false)} onChanged={catalogChanged} />}
+      </ModalPresence>
       <div className="workspace">
         <FilterBar
           zones={zones}

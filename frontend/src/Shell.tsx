@@ -5,6 +5,7 @@ import { TopBar, type NavItem } from './components/TopBar'
 import { useSession } from './session'
 import type { Theme } from './theme'
 import { AssignModal } from './views/AssignModal'
+import { ModalPresence } from './views/ModalPresence'
 import { AssignmentsView } from './views/AssignmentsView'
 import { PortfolioView } from './views/PortfolioView'
 import { ProgressView } from './views/ProgressView'
@@ -64,8 +65,10 @@ export function Shell({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: (
     setAssignVersion((v) => v + 1)
   }, [])
 
-  const modal = assigning && (
-    <AssignModal h3={assigning} onClose={() => setAssigning(null)} onAssigned={assigned} />
+  const modal = (
+    <ModalPresence open={Boolean(assigning)}>
+      {assigning && <AssignModal h3={assigning} onClose={() => setAssigning(null)} onAssigned={assigned} />}
+    </ModalPresence>
   )
 
   if (MAP_VIEWS.has(view)) {
