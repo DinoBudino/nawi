@@ -807,6 +807,20 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .filters-panel { position: sticky; top: 0; }
 .filters-bar { grid-column: 1 / -1; gap: 12px; }
 .assignments-error { grid-column: 1 / -1; }
+.team-summary { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.team-summary-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.team-summary-name { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.team-summary-name > div { min-width: 0; }
+.team-summary-icon { width: 38px; height: 38px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; background: var(--brand-soft); color: var(--brand); }
+.team-summary-name h3 { margin: 2px 0 0; font-size: 15px; overflow-wrap: anywhere; }
+.team-summary-edit { flex: none; padding: 7px 9px; font-size: 12px; }
+.team-summary-members { display: flex; flex-direction: column; align-items: stretch; gap: 7px; min-width: 0; }
+.team-summary-member-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.team-summary-member { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--alt); }
+.team-summary-member > .icon { flex: none; color: var(--brand); }
+.team-summary-member span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.team-summary-member b { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.team-summary-member small { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; }
 .assignments-filters { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .assignments-filter-controls { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .assignments-filter-controls .field { flex: 1 1 220px; max-width: 360px; }

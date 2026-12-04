@@ -6,7 +6,7 @@ import { Modal } from './Modal'
 import { ModalPresence } from './ModalPresence'
 import { AssignModal } from './AssignModal'
 import { Combobox } from '../components/filters/Combobox'
-import { InfoIcon, PersonAddIcon, TeamIcon, TrashIcon } from '../components/icons'
+import { CalendarIcon, InfoIcon, PersonAddIcon, PersonIcon, TeamIcon, TrashIcon } from '../components/icons'
 import { formatDate } from './labels'
 import { LoadingState } from './LoadingState'
 
@@ -49,12 +49,28 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
     <section className={`card panel teams-panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}>
       <h2 className="panel-heading">Equipos<InfoTip id="teams-help" label="Información sobre equipos" text="Un asesor puede cambiar de equipo en otro período; los días Desde y Hasta están incluidos." /></h2>
       {loading && <LoadingState label="Cargando equipos…" />}
-      {!loading && (data?.teams ?? []).map((t) => <div className="block" key={t.id}>
-        <div className="between"><h3>{t.name}</h3>{leader && <button className="btn ghost" onClick={() => edit(t)}>Editar equipo</button>}</div>
-        <ul>{t.memberships.map((m) => <li key={`${m.user_id}-${m.starts_on}`}>
-          {t.members.find((u) => u.id === m.user_id)?.full_name} · {formatDate(m.starts_on)} — {formatDate(m.ends_on)}
-        </li>)}</ul>
-      </div>)}
+      {!loading && (data?.teams ?? []).map((t) => <article className="team-summary" key={t.id}>
+        <div className="team-summary-header">
+          <div className="team-summary-name">
+            <span className="team-summary-icon"><TeamIcon size={20} /></span>
+            <div><span className="sec">Equipo</span><h3>{t.name}</h3></div>
+          </div>
+          {leader && <button className="btn ghost team-summary-edit" aria-label={`Editar equipo ${t.name}`} onClick={() => edit(t)}>Editar</button>}
+        </div>
+        <div className="team-summary-members">
+          <span className="sec">Integrantes</span>
+          <div className="team-summary-member-list">
+            {t.memberships.map((m) => <div className="team-summary-member" key={`${m.user_id}-${m.starts_on}`}>
+              <PersonIcon size={17} />
+              <span>
+                <b>{t.members.find((u) => u.id === m.user_id)?.full_name ?? 'Asesor'}</b>
+                <small><CalendarIcon size={13} />{formatDate(m.starts_on)} — {formatDate(m.ends_on)}</small>
+              </span>
+            </div>)}
+            {t.memberships.length === 0 && <span className="small">Sin asesores asignados.</span>}
+          </div>
+        </div>
+      </article>)}
       {!loading && data?.teams.length === 0 && <p>No hay equipos. Crea uno para planificar.</p>}
     </section>
     <section className={`card panel table-panel assignments-table-panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}>

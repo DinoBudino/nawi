@@ -66,6 +66,12 @@ export const TeamIcon = icon(
     <path d="M3.5 19v-2a5.5 5.5 0 0 1 11 0v2ZM16 5.5a2.5 2.5 0 0 1 0 5M17 13a5 5 0 0 1 3.5 4.8V19" />
   </>,
 )
+export const PersonIcon = icon(
+  <>
+    <circle cx="12" cy="8" r="3" />
+    <path d="M4.5 20v-2a7.5 7.5 0 0 1 15 0v2Z" />
+  </>,
+)
 export const PersonAddIcon = icon(
   <>
     <circle cx="8.5" cy="8" r="2.5" />
