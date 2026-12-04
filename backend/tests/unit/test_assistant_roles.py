@@ -208,3 +208,20 @@ def test_team_names_are_not_doubled():
 
     assert _team_label("Equipo A") == "Equipo A"
     assert _team_label("Norte") == "equipo Norte"
+
+
+def test_rules_reach_the_model_unambiguous():
+    """GPT read "538 negocios (criterio: ≥ 150)" as "criterio: 538 negocios"."""
+    from nawi.agent.assistant import _rule
+
+    assert _rule("538 negocios (criterio: ≥ 150)") == (
+        "la zona tiene 538 negocios; el criterio pide ≥ 150"
+    )
+    assert _rule("se ofrece en todas las zonas") == "se ofrece en todas las zonas"
+
+
+def test_the_zonal_head_is_never_told_about_their_zones():
+    from nawi.agent.assistant import _not_your_zones
+
+    text = _not_your_zones("Tus zonas asignadas son: A. Revisa tus zonas.")
+    assert text == ("Las zonas ya asignadas en la sede son: A. Revisa las zonas de la sede.")

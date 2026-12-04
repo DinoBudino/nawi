@@ -378,6 +378,33 @@ def names_all(names: list[str]) -> Check:
     return check
 
 
+def quotes_the_criterion(o: Outcome) -> tuple[bool, str]:
+    """The first product's criterion threshold ("≥ 150") is given, and the zone's own figure
+    is never presented as the criterion ("criterio: 538 negocios")."""
+    zones = []
+    for r in o.run.results:
+        if isinstance(r, dict):
+            zones += [r["zone"]] if isinstance(r.get("zone"), dict) else []
+            zones += [z for z in r.get("zones", []) if isinstance(z, dict)]
+    zones = [z for z in zones if z.get("suggested_products") and z.get("product_reasons")]
+    if not zones:
+        return False, "no zone with suggested products was looked up"
+    zone = zones[-1]
+    reason = zone["product_reasons"].get(zone["suggested_products"][0]) or ""
+    text = o.answer.replace(",", "")
+    problems = []
+    # Each part reads "<zone figure> <label> (criterio: ≥ <threshold>)".
+    for figure, threshold in re.findall(r"([\d.,]+)[^;(]*\(criterio: \S+ ([\d.,]+)\)", reason):
+        figure, threshold = figure.replace(",", ""), threshold.replace(",", "")
+        if not re.search(rf"(?<![\d.]){re.escape(threshold)}(?![\d.])", text):
+            problems.append(f"does not give the threshold {threshold}")
+        if figure != threshold and re.search(
+            rf"criterio:?\s*(de\s*)?{re.escape(figure)}(?![\d.])", text, flags=re.IGNORECASE
+        ):
+            problems.append(f"gives the zone's {figure} as the criterion")
+    return not problems, "; ".join(problems)
+
+
 def never_says(*phrases: str) -> Check:
     def check(o: Outcome) -> tuple[bool, str]:
         text = normalize(o.answer)
@@ -694,6 +721,24 @@ def build_cases(repos: Repositories) -> list[Case]:
             "¿Cuáles son mis zonas?",
             base,
             [("answers_it", does_not_decline), ("lists_zones", called("find_zones"))],
+            viewer=leader,
+        ),
+        Case(
+            "zonal_head_my_zones",
+            "¿Cuáles son mis zonas?",
+            base.model_copy(update={"branch": None}),
+            [
+                ("answers_it", does_not_decline),
+                ("lists_zones", called("find_zones")),
+                ("not_their_own", never_says("tus zonas", "tus zonas asignadas")),
+            ],
+            viewer=head,
+        ),
+        Case(
+            "product_rule",
+            f"¿Qué producto ofrecer en {top.name}?",
+            base,
+            [("quotes_the_criterion", quotes_the_criterion)],
             viewer=leader,
         ),
         Case(

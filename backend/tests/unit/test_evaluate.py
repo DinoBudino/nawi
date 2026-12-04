@@ -6,8 +6,8 @@ from nawi.config import get_settings
 
 def test_thirty_cases_with_unique_ids(demo_repos):
     cases = build_cases(demo_repos)
-    assert len(cases) == 30
-    assert len({c.id for c in cases}) == 30
+    assert len(cases) == 32
+    assert len({c.id for c in cases}) == 32
 
 
 def test_grounding_flags_numbers_no_tool_returned(demo_repos):

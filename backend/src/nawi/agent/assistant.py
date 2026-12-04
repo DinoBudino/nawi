@@ -106,7 +106,8 @@ financial system (province credit spread by population and nearness to financial
 not the Caja's own customers: say "se estima que ~N ya tienen crédito con alguna entidad".
 - suggested_products and capture_actions come from the catalogue the Caja configures in \
 Ñawi: each product or action has criteria on the zone's figures (e.g. businesses >= 150), \
-not model output. Each one comes with its "rule": quote it when asked why. capture_actions \
+not model output. Each one comes with its "rule" (what the zone has and what the criterion \
+asks): copy it as given, never the zone's figure as if it were the criterion. capture_actions \
 are ways to reach customers, never products: when asked which product to offer and \
 suggested_products is empty, say that no Caja product in the catalogue fits that zone yet \
 (the leader or the zonal head sets them in "Criterios"), then you may add the actions. \
@@ -192,8 +193,10 @@ def _user_prompt(run: AgentRun) -> str:
     return (
         f"The user is the zonal head (jefe zonal) of {viewer.sede or 'the sede'} and has no "
         'tienda of their own: never say "tu tienda"; say "la tienda <name>" or "la sede". '
-        "\"Mis zonas\" means the sede's zones: list them with find_zones, and each zone's "
-        "assignment says whether a tienda already works it. When no tienda is chosen, minutes "
+        'No zone is assigned to them: "mis zonas" means the sede\'s zones. List them with '
+        "find_zones (without assigned_only, unless they ask which are already assigned), call "
+        'them "las zonas de la sede" and never "tus zonas"; each zone\'s assignment says '
+        "which tienda's team or advisor already works it. When no tienda is chosen, minutes "
         "are measured from each zone's nearest tienda. They oversee the tiendas: they do not "
         "build weekly plans. If they ask for one, say in one sentence that each tienda's "
         "leader builds it and assigns zones in Gestión de asesores, then offer to compare "
@@ -284,6 +287,21 @@ def _single_zone_asked(calls: list[tuple[Any, Any]]) -> str | None:
     return zones.pop() if len(zones) == 1 else None
 
 
+def _not_your_zones(text: str) -> str:
+    """The zonal head has no zones of their own: "tus zonas" are the sede's."""
+    for mine, sede in (
+        ("tus zonas asignadas", "las zonas ya asignadas en la sede"),
+        ("tus zonas", "las zonas de la sede"),
+    ):
+        text = re.sub(
+            rf"\b{mine}\b",
+            lambda m, s=sede: s[0].upper() + s[1:] if m.group(0)[0].isupper() else s,
+            text,
+            flags=re.IGNORECASE,
+        )
+    return text
+
+
 def _finish(run: AgentRun, text: str) -> str:
     """Guarantee what the user must always see, even when the model forgets it.
 
@@ -293,6 +311,9 @@ def _finish(run: AgentRun, text: str) -> str:
     """
     # The model sometimes glues its own "asignada a" onto the "sin asignar" it was given.
     text = re.sub(r"asignad[oa]s? a (sin asignar)", r"\1", text, flags=re.IGNORECASE)
+    viewer = run.toolbox.viewer
+    if viewer is not None and viewer.role == "jefe_zonal":
+        text = _not_your_zones(text)
     kinds = {a.action for a in run.actions}
     calls = list(zip(run.tool_calls, run.results, strict=True))
     if "highlight" not in kinds:
@@ -407,6 +428,18 @@ def _ai_answer(message: str, run: AgentRun, settings: Settings, max_steps: int) 
 _HIDDEN_FROM_MODEL = ("growth_score", "inclusion_score")
 
 
+def _rule(reason: str | None) -> str | None:
+    """'538 negocios (criterio: ≥ 150)' -> 'la zona tiene 538 negocios; el criterio pide ≥ 150'.
+    GPT read the first form as "criterio: 538 negocios"."""
+    if not reason:
+        return reason
+    parts = [
+        re.sub(r"^(.*?) \(criterio: (.*)\)$", r"la zona tiene \1; el criterio pide \2", p)
+        for p in reason.split("; ")
+    ]
+    return "; ".join(parts)
+
+
 def _zone_view(zone: dict[str, Any]) -> dict[str, Any]:
     """A zone as GPT sees it: each suggestion travels with the rule that produced it, so
     explanations quote the rule instead of inventing one."""
@@ -414,12 +447,12 @@ def _zone_view(zone: dict[str, Any]) -> dict[str, Any]:
     if "suggested_products" in view:
         reasons = view.pop("product_reasons", {})
         view["suggested_products"] = [
-            {"product": p, "rule": reasons.get(p)} for p in view["suggested_products"]
+            {"product": p, "rule": _rule(reasons.get(p))} for p in view["suggested_products"]
         ]
     if "capture_actions" in view:
         reasons = view.pop("action_reasons", {})
         view["capture_actions"] = [
-            {"action": a, "rule": reasons.get(a)} for a in view["capture_actions"]
+            {"action": a, "rule": _rule(reasons.get(a))} for a in view["capture_actions"]
         ]
     return view
 
