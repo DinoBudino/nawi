@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, type AssistantContext, type AssistantResponse, type MapAction, type Zone } from '../../api'
 import { ChevronRightIcon, SendIcon } from '../icons'
+import { PiggyBankMascot } from './PiggyBankMascot'
 import { PlanCard } from './PlanCard'
 import { compareTarget } from './questions'
 import { ToolCalls } from './ToolCalls'
@@ -159,7 +160,10 @@ export function AssistantPanel({
       </header>
 
       <div className="conversation" aria-live="polite">
-        <div className="bubble assistant">{GREETING}</div>
+        <div className="assistant-reply">
+          <span className="assistant-avatar"><PiggyBankMascot /></span>
+          <div className="bubble assistant">{GREETING}</div>
+        </div>
         {messages.length === 0 && (
           <>
             <span className="sec">Prueba preguntar</span>
@@ -181,7 +185,10 @@ export function AssistantPanel({
               {m.response && m.response.tool_calls.length > 0 && (
                 <ToolCalls calls={m.response.tool_calls} elapsedMs={m.response.elapsed_ms} />
               )}
-              <div className="bubble assistant">{plainText(m.text)}</div>
+              <div className="assistant-reply">
+                <span className="assistant-avatar"><PiggyBankMascot /></span>
+                <div className="bubble assistant">{plainText(m.text)}</div>
+              </div>
               {m.response?.plan && <PlanCard plan={m.response.plan} onSelect={onSelectZone} />}
               {m.response && (
                 <span className="basis">
