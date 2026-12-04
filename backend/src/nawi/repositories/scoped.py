@@ -5,7 +5,6 @@ from nawi.repositories.base import ZoneRepository
 from nawi.services.catalog import PRODUCT_NAMES
 from nawi.services.zones import (
     RELIABLE_CERTAINTY,
-    SCOPE_MINUTES,
     at_branch,
     certainty,
     match_branch,
@@ -48,7 +47,7 @@ class ScopedZones:
                 if not branch or not record.minutes_by_branch:
                     continue
                 found = match_branch(branch, list(record.minutes_by_branch))
-                if found is None or record.minutes_by_branch[found] > SCOPE_MINUTES:
+                if found is None:
                     continue
                 record = at_branch(record, branch)
                 record = record.model_copy(

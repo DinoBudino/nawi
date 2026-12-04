@@ -4,8 +4,8 @@ import { Modal } from './Modal'
 import { Combobox } from '../components/filters/Combobox'
 import { TrashIcon } from '../components/icons'
 
-export function AssignModal({ h3, assignment, onClose, onAssigned }: {
-  h3: string; assignment?: Assignment; onClose: () => void; onAssigned: () => void
+export function AssignModal({ h3, zoneName, assignment, onClose, onAssigned }: {
+  h3: string; zoneName?: string; assignment?: Assignment; onClose: () => void; onAssigned: () => void
 }) {
   const [data, setData] = useState<AssignmentsResponse | null>(null)
   const [choice, setChoice] = useState(assignment ? (assignment.team_id ? `team:${assignment.team_id}` : `advisor:${assignment.advisor_id}`) : '')
@@ -35,7 +35,7 @@ export function AssignModal({ h3, assignment, onClose, onAssigned }: {
     finally { setBusy(false) }
   }
   return <Modal wide={Boolean(assignment)} title={assignment ? 'Editar planificación' : 'Planificar asignación'} onClose={onClose}>
-    <p className="small">{assignment?.zone_name ?? h3} · Los períodos incluyen ambos días. Se comprobarán los cruces antes de guardar.</p>
+    <p className="small"><b>{assignment?.zone_name ?? zoneName ?? 'Zona'}</b> · Los períodos incluyen ambos días. Se comprobarán los cruces antes de guardar.</p>
     <form className={`assign-form ${assignment ? '' : 'assign-new'}`} onSubmit={(e) => { e.preventDefault(); void submit() }}>
       <div className="assign-fields">
         <div className="field assign-choice">

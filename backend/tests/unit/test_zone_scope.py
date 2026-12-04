@@ -34,9 +34,12 @@ def test_scope_cannot_expand_with_other_branch_and_excludes_unreliable(demo_repo
         sede="Sede 2",
     )
     scoped = ScopedZones(Repo(), Scope(user))
-    assert [r.h3 for r in scoped.records()] == [reliable.h3]
-    assert scoped.get(far.h3) is None
+    # No distance cap (the travel-time filter decides), but minutes always count from the
+    # user's own tienda: a nearer branch never brings a zone closer.
+    assert [r.h3 for r in scoped.records()] == [reliable.h3, far.h3]
     assert scoped.get(uncertain.h3) is None
     assert all(certainty(r) >= 0.65 for r in scoped.records())
     assert scoped.records()[0].minutes_to_branch == 10
     assert scoped.records()[0].minutes_by_branch == {"Mi tienda": 10}
+    assert scoped.get(far.h3)[0].minutes_to_branch == 30
+    assert scoped.get(far.h3)[0].minutes_by_branch == {"Mi tienda": 30}

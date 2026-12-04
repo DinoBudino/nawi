@@ -160,8 +160,8 @@ def _user_prompt(run: AgentRun) -> str:
             zones = f"Zones assigned to them today: {', '.join(mine)}."
         elif viewer.assigned:
             zones = (
-                "Their assigned zones are outside what their map shows (beyond 15 minutes or "
-                "an unreliable estimate): tell them to check with their leader."
+                "Their assigned zones are outside what their map shows (an unreliable "
+                "estimate): tell them to check with their leader."
             )
         else:
             zones = (
