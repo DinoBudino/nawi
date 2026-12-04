@@ -511,10 +511,7 @@ def create_assignment(
         )
     )
     if conflict:
-        raise HTTPException(
-            409,
-            f"Conflicto con asignación #{conflict.id}: {conflict.starts_on} — {conflict.ends_on}",
-        )
+        raise HTTPException(409, _conflict_detail(session, conflict, body.h3))
     if body.team_id:
         members = session.scalars(
             select(TeamMember).where(
@@ -549,6 +546,29 @@ def create_assignment(
     return out
 
 
+def _period(start: date, end: date) -> str:
+    """'del 01/12/2026 al 14/12/2026'; the database's open bounds read as no date."""
+    since = "" if start <= date(1970, 1, 1) else f"del {start:%d/%m/%Y} "
+    until = "sin fecha de fin" if end >= date(9999, 1, 1) else f"al {end:%d/%m/%Y}"
+    return (since + until).strip()
+
+
+def _conflict_detail(session: Session, other: ZoneAssignment, h3: str) -> str:
+    zone = _zone_names(session).get(other.h3) or other.h3
+    who = (
+        session.get(Team, other.team_id).name
+        if other.team_id
+        else session.get(User, other.advisor_id).full_name
+    )
+    period = _period(other.starts_on, other.ends_on)
+    if other.h3 == h3:
+        return (
+            f"{zone} ya está asignada a {who} {period}. Para sumar a alguien, agrégalo a ese "
+            "equipo o elige otras fechas."
+        )
+    return f"{who} ya trabaja {zone} {period}. Elige otras fechas o quita esa asignación primero."
+
+
 def _assignment_people(session: Session, row: ZoneAssignment):
     if row.advisor_id:
         return [(row.advisor_id, row.starts_on, row.ends_on)]
@@ -579,10 +599,11 @@ def _check_assignment_people(session: Session, row: ZoneAssignment, exclude: int
             for oid, other_start, other_end in _assignment_people(session, other):
                 if uid == oid and start <= other_end and end >= other_start:
                     name = session.get(User, uid).full_name
+                    zone = _zone_names(session).get(other.h3) or other.h3
                     raise HTTPException(
                         409,
-                        f"{name}: conflicto con asignación #{other.id} "
-                        f"({other.starts_on} — {other.ends_on})",
+                        f"{name} ya trabaja {zone} {_period(other.starts_on, other.ends_on)}. "
+                        "Elige otras fechas o quita esa asignación primero.",
                     )
 
 
