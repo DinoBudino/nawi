@@ -11,9 +11,11 @@ import {
 } from '../../filters'
 import type { MapMetric } from '../map/metrics'
 import { METRICS } from '../map/metrics'
-import { ClockIcon, CloseIcon, DownloadIcon, FileCsvIcon, FilePdfIcon, LayersIcon, PinIcon, StoreIcon } from '../icons'
+import { ClockIcon, CloseIcon, DownloadIcon, FileCsvIcon, FilePdfIcon, GroupIcon, LayersIcon, PinIcon, StoreIcon } from '../icons'
+import { GROUPINGS, type Grouping } from '../map/groups'
 import { useSession } from '../../session'
 import { Combobox } from './Combobox'
+import { GroupingSelector } from './GroupingSelector'
 import { LayerSelector } from './LayerSelector'
 import { Popover } from './Popover'
 import { PriorityWeight } from './PriorityWeight'
@@ -35,6 +37,8 @@ type Props = {
   onMetricChange: (metric: MapMetric) => void
   inclusionWeight: number
   onInclusionWeightChange: (weight: number) => void
+  grouping: Grouping
+  onGroupingChange: (grouping: Grouping) => void
   // exports
   onExportCsv: () => void
   onDownloadFichas: () => void
@@ -54,7 +58,10 @@ const ALL_BRANCHES = '' // the API then measures minutes from the nearest branch
 
 /** Everything that narrows or changes the map, in one bar above it: search first. */
 export function FilterBar(props: Props) {
-  const canChooseTerritory = useSession().user.role === 'jefe_zonal'
+  const role = useSession().user.role
+  const canChooseTerritory = role === 'jefe_zonal'
+  // EXPERIMENT: grouping is for those who plan territory (leader and zonal head), not advisors.
+  const canGroup = role === 'lider' || role === 'jefe_zonal'
   const barRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const bar = barRef.current
@@ -88,6 +95,10 @@ export function FilterBar(props: Props) {
   if (props.inclusionWeight !== props.initialWeight) changes.push({
     label: 'Priorizar por', value: `${Math.round(props.inclusionWeight * 100)} % inclusión`,
     reset: `${Math.round(props.initialWeight * 100)} % inclusión`,
+  })
+  const group = GROUPINGS.find((g) => g.id === props.grouping)
+  if (props.grouping !== 'none') changes.push({
+    label: 'Agrupar por', value: group?.label ?? props.grouping, reset: 'Hexágonos',
   })
   const clearDescription = changes.map((c) => `${c.label}: ${c.value} → ${c.reset}`).join('; ')
 
@@ -139,6 +150,14 @@ export function FilterBar(props: Props) {
           <LayerSelector value={props.metric} onChange={props.onMetricChange} />
           <PriorityWeight value={props.inclusionWeight} onChange={props.onInclusionWeightChange} />
         </Popover>
+        {canGroup && <Popover
+          icon={<GroupIcon size={16} />}
+          label={props.grouping === 'none' ? 'Agrupar' : `Agrupar: ${group?.label ?? ''}`}
+          width={320}
+          title="Agrupar los hexágonos por sector o distrito; al pasar el cursor, la suma de sus cifras"
+        >
+          <GroupingSelector value={props.grouping} onChange={props.onGroupingChange} />
+        </Popover>}
         <button
           className="btn ghost tool clear-btn"
           onClick={props.onClearAll}

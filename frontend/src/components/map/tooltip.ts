@@ -2,6 +2,7 @@ import type { PickingInfo } from '@deck.gl/core'
 import type { Branch, UnprofitableZone, Zone } from '../../api'
 import { formatMargin, formatNumber } from '../../format'
 import { BRANCH_ROLES, branchRole } from './branches'
+import { groupTooltip } from './groups'
 
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -9,8 +10,10 @@ const escapeHtml = (text: string) =>
 const tip = (html: string) => ({ html, className: 'map-tip', style: { background: 'none', padding: '0' } })
 
 /** Hover tooltip for zones and branches (deck.gl `getTooltip`). */
-export function zoneTooltip({ object, layer }: PickingInfo) {
+export function zoneTooltip(info: PickingInfo) {
+  const { object, layer } = info
   if (!object) return null
+  if (layer?.id === 'group-cells') return groupTooltip(info)
   if (layer?.id === 'zones') {
     const zone = object as Zone
     // Business figures, not internal scores (the priority is shown by the colour and the rank).

@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import type { ZonesSummary } from '../../api'
 import { GOOGLE_MAPS_ID, GOOGLE_MAPS_KEY } from './config'
 import type { LayerOptions } from './layers'
@@ -16,7 +16,10 @@ type Props = LayerOptions & {
 }
 
 /** Base map + zone layers, with overlays (legend, summary, and whatever `children` adds). */
-export function MapView({ summary, toolbar, children, ...layers }: Props) {
+export function MapView({ summary, toolbar, children, ...props }: Props) {
+  // EXPERIMENT (grouping): the hexagon under the cursor, outlined inside its group.
+  const [hoveredCell, setHoveredCell] = useState<string | null>(null)
+  const layers = { ...props, hoveredCell, onHoverCell: setHoveredCell }
   return (
     <div className="map">
       {GOOGLE_MAPS_KEY && GOOGLE_MAPS_ID ? (

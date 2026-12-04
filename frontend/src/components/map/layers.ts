@@ -3,6 +3,7 @@ import { IconLayer, PathLayer, PolygonLayer, TextLayer } from '@deck.gl/layers'
 import { cellToBoundary } from 'h3-js'
 import type { Branch, UnprofitableZone, Zone } from '../../api'
 import { BRANCH_ROLES, branchRole, houseIconUrl, type BranchRole } from './branches'
+import { buildGroups, groupLayers, type Grouping } from './groups'
 import { metricScale, type MapMetric } from './metrics'
 
 type Rgb = [number, number, number]
@@ -37,10 +38,12 @@ const HOUSE_ICONS = Object.fromEntries(
   ]),
 ) as Record<BranchRole, { url: string; width: number; height: number; anchorY: number }>
 
-function scaleColor(value: number): Rgba {
+function scaleColor(value: number, alpha = HEX_ALPHA): Rgba {
   const index = Math.min(COLOR_SCALE.length - 1, Math.floor(value * COLOR_SCALE.length))
-  return [...COLOR_SCALE[index], HEX_ALPHA]
+  return [...COLOR_SCALE[index], alpha]
 }
+// With a grouping on, the hexagons fade so the groups' colours lead (the grid still shows).
+const GROUPED_HEX_ALPHA = 30
 
 /** Use the selected hexagon's RGB for the moving border, at full opacity. */
 export function selectionColor(
@@ -81,6 +84,9 @@ export type LayerOptions = {
   onSelect: (h3: string) => void
   focus?: MapFocus | null
   dark?: boolean // dark theme: lighter outlines over the dark base map
+  grouping?: Grouping // EXPERIMENT: sector/district outlines over the hexagons
+  hoveredCell?: string | null // hexagon under the cursor while grouped
+  onHoverCell?: (h3: string | null) => void
 }
 
 export function buildLayers({
@@ -92,6 +98,9 @@ export function buildLayers({
   selected,
   onSelect,
   dark,
+  grouping = 'none',
+  hoveredCell,
+  onHoverCell,
 }: LayerOptions) {
   const selectedLine = dark ? SELECTED_LINE_DARK : SELECTED_LINE
   const defaultLine = dark ? DEFAULT_LINE_DARK : DEFAULT_LINE
@@ -140,7 +149,7 @@ export function buildLayers({
       id: 'zones',
       data: zones,
       getPolygon: (z) => zoneRing(z),
-      getFillColor: (z) => (isDimmed(z.h3) ? dimmed : scaleColor(scale(z))),
+      getFillColor: (z) => (isDimmed(z.h3) ? dimmed : scaleColor(scale(z), grouping === 'none' ? HEX_ALPHA : GROUPED_HEX_ALPHA)),
       getLineColor: (z) => z.h3 === selected ? [0, 0, 0, 0] : isOutlined(z.h3) ? selectedLine : defaultLine,
       getLineWidth: (z) => (isOutlined(z.h3) ? 2.5 : 1),
       lineWidthUnits: 'pixels',
@@ -149,10 +158,19 @@ export function buildLayers({
         if (object) onSelect(object.h3)
       },
       updateTriggers: {
-        getFillColor: [highlighted, metric, zones, dark],
+        getFillColor: [highlighted, metric, zones, dark, grouping],
         getLineColor: [highlighted, selected, dark],
         getLineWidth: [highlighted, selected],
       },
+    }),
+    ...groupLayers({
+      groups: buildGroups(zones, unprofitable, grouping),
+      onSelect,
+      dark,
+      palette: COLOR_SCALE,
+      ring: zoneRing,
+      hoveredCell,
+      onHoverCell,
     }),
     new IconLayer<Branch>({
       id: 'branches',

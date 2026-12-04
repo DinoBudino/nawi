@@ -201,7 +201,7 @@ def get_zone(
         DEFAULT_CATALOG if catalog is None else catalog, record, extras, zone.certainty
     )
     return ZoneDetail(
-        **zone.model_dump(),
+        **zone.model_dump(exclude={"population", "businesses"}),
         **extras.model_dump(),
         suggested_products=products,
         capture_actions=actions,

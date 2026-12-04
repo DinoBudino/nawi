@@ -57,6 +57,8 @@ def _to_record(row: Any) -> ZoneRecord:
         territory=extra.get("nearest_branch"),
         outline=extra.get("outline"),
         minutes_by_branch=extra.get("minutes_by_branch"),
+        population=int(row.population) if row.population is not None else None,
+        businesses=row.businesses,
     )
 
 

@@ -9,6 +9,7 @@ import { FilterBar } from './components/filters/FilterBar'
 import { Legends } from './components/map/Legends'
 import type { MapFocus } from './components/map/layers'
 import type { MapMetric } from './components/map/metrics'
+import type { Grouping } from './components/map/groups'
 import { SearchBox } from './components/map/SearchBox'
 import type { SearchResult } from './components/map/search'
 import { ChatIcon } from './components/icons'
@@ -68,6 +69,7 @@ export default function App({
   const [catalogVersion, setCatalogVersion] = useState(0)
   const catalogChanged = useCallback(() => setCatalogVersion((v) => v + 1), [])
   const [metric, setMetric] = useState<MapMetric>('priority')
+  const [grouping, setGrouping] = useState<Grouping>('none') // EXPERIMENT
   const [inclusionWeight, setInclusionWeight] = useState(DEFAULT_WEIGHT)
   const [distance, setDistance] = useState<Distance>(defaultDistance)
   const [filters, setFilters] = useState<ZoneFilterState>(NO_FILTERS)
@@ -129,12 +131,14 @@ export default function App({
     distance !== defaultDistance ||
     branch !== home ||
     metric !== 'priority' ||
+    grouping !== 'none' ||
     inclusionWeight !== DEFAULT_WEIGHT
   const clearAll = useCallback(() => {
     setFilters(NO_FILTERS)
     setDistance(defaultDistance)
     setBranch(home)
     setMetric('priority')
+    setGrouping('none')
     setInclusionWeight(DEFAULT_WEIGHT)
   }, [defaultDistance, home])
 
@@ -268,6 +272,8 @@ export default function App({
           onDistanceChange={setDistance}
           metric={metric}
           onMetricChange={setMetric}
+          grouping={grouping}
+          onGroupingChange={setGrouping}
           inclusionWeight={inclusionWeight}
           onInclusionWeightChange={changeWeight}
           onExportCsv={exportCsv}
@@ -285,6 +291,7 @@ export default function App({
           unprofitable={unprofitable}
           branches={branches}
           metric={metric}
+          grouping={user.role === 'asesor' ? 'none' : grouping}
           highlighted={highlighted}
           selected={selected}
           onSelect={select}
@@ -317,7 +324,12 @@ export default function App({
             </div>
           }
         >
-          <Legends metric={metric} branches={branches} unprofitable={unprofitable} />
+          <Legends
+            metric={metric}
+            branches={branches}
+            unprofitable={unprofitable}
+            grouped={user.role !== 'asesor' && grouping !== 'none'}
+          />
           {assistantBusy && <div className="toast">◌ El asistente está consultando el mapa…</div>}
           {visibleZone && (drawerOpen ? (
             <ZoneDrawer
