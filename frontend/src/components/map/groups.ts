@@ -108,6 +108,7 @@ export function groupLayers({
   dark,
   colorOfGroup,
   metric,
+  showZoneNames,
   ring,
   hoveredCell,
   onHoverCell,
@@ -117,6 +118,7 @@ export function groupLayers({
   dark?: boolean
   colorOfGroup: (group: ZoneGroup) => [number, number, number]
   metric: string
+  showZoneNames: boolean
   /** A zone's outline (clipped at the coast), from layers.ts. */
   ring: (zone: Zone | UnprofitableZone) => [number, number][]
   hoveredCell?: string | null
@@ -155,7 +157,7 @@ export function groupLayers({
         if (object) onSelect((object as Cell).zone.h3)
       },
     }),
-    new TextLayer<ZoneGroup, CollisionFilterExtensionProps<ZoneGroup>>({
+    ...(showZoneNames ? [new TextLayer<ZoneGroup, CollisionFilterExtensionProps<ZoneGroup>>({
       id: 'group-labels',
       data: groups,
       getPosition: (g) => g.center,
@@ -180,7 +182,7 @@ export function groupLayers({
       collisionGroup: 'group-labels',
       extensions: [new CollisionFilterExtension()],
       updateTriggers: { getColor: [dark], getBackgroundColor: [dark], getBorderColor: [dark] },
-    }),
+    })] : []),
   ]
 }
 

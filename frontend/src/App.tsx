@@ -71,6 +71,7 @@ export default function App({
   const catalogChanged = useCallback(() => setCatalogVersion((v) => v + 1), [])
   const [metric, setMetric] = useState<MapMetric>('priority')
   const [grouping, setGrouping] = useState<Grouping>('none') // EXPERIMENT
+  const [showZoneNames, setShowZoneNames] = useState(true)
   const [inclusionWeight, setInclusionWeight] = useState(DEFAULT_WEIGHT)
   const [distance, setDistance] = useState<Distance>(defaultDistance)
   const [filters, setFilters] = useState<ZoneFilterState>(NO_FILTERS)
@@ -140,6 +141,7 @@ export default function App({
     setBranch(home)
     setMetric('priority')
     setGrouping('none')
+    setShowZoneNames(true)
     setInclusionWeight(DEFAULT_WEIGHT)
   }, [defaultDistance, home])
 
@@ -275,6 +277,8 @@ export default function App({
           onMetricChange={setMetric}
           grouping={grouping}
           onGroupingChange={setGrouping}
+          showZoneNames={showZoneNames}
+          onShowZoneNamesChange={setShowZoneNames}
           inclusionWeight={inclusionWeight}
           onInclusionWeightChange={changeWeight}
           onExportCsv={exportCsv}
@@ -293,6 +297,7 @@ export default function App({
           branches={branches}
           metric={metric}
           grouping={user.role === 'asesor' ? 'none' : grouping}
+          showZoneNames={showZoneNames}
           highlighted={highlighted}
           selected={selected}
           onSelect={select}

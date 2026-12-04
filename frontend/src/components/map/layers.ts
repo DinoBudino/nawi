@@ -113,6 +113,7 @@ export type LayerOptions = {
   focus?: MapFocus | null
   dark?: boolean // dark theme: lighter outlines over the dark base map
   grouping?: Grouping // sector/district fills over the hexagons
+  showZoneNames?: boolean
   hoveredCell?: string | null // hexagon under the cursor while grouped
   onHoverCell?: (h3: string | null) => void
 }
@@ -127,6 +128,7 @@ export function buildLayers({
   onSelect,
   dark,
   grouping = 'none',
+  showZoneNames = true,
   hoveredCell,
   onHoverCell,
 }: LayerOptions) {
@@ -197,6 +199,7 @@ export function buildLayers({
       dark,
       colorOfGroup: groupMetricColor(metric, zones, dark),
       metric,
+      showZoneNames,
       ring: zoneRing,
       hoveredCell,
       onHoverCell,

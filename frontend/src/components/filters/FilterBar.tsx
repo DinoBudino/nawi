@@ -11,7 +11,7 @@ import {
 } from '../../filters'
 import type { MapMetric } from '../map/metrics'
 import { METRICS } from '../map/metrics'
-import { ClockIcon, CloseIcon, DownloadIcon, FileCsvIcon, FilePdfIcon, GroupIcon, LayersIcon, PinIcon, StoreIcon } from '../icons'
+import { ClockIcon, CloseIcon, DownloadIcon, FileCsvIcon, FilePdfIcon, GroupIcon, LayersIcon, ListIcon, PinIcon, StoreIcon } from '../icons'
 import { GROUPINGS, type Grouping } from '../map/groups'
 import { useSession } from '../../session'
 import { Combobox } from './Combobox'
@@ -39,6 +39,8 @@ type Props = {
   onInclusionWeightChange: (weight: number) => void
   grouping: Grouping
   onGroupingChange: (grouping: Grouping) => void
+  showZoneNames: boolean
+  onShowZoneNamesChange: (show: boolean) => void
   // exports
   onExportCsv: () => void
   onDownloadFichas: () => void
@@ -100,6 +102,9 @@ export function FilterBar(props: Props) {
   if (props.grouping !== 'none') changes.push({
     label: 'Agrupar por', value: group?.label ?? props.grouping, reset: 'Hexágonos',
   })
+  if (props.grouping !== 'none' && !props.showZoneNames) changes.push({
+    label: 'Nombres de zonas', value: 'Ocultos', reset: 'Visibles',
+  })
   const clearDescription = changes.map((c) => `${c.label}: ${c.value} → ${c.reset}`).join('; ')
 
   return (
@@ -158,6 +163,17 @@ export function FilterBar(props: Props) {
         >
           <GroupingSelector value={props.grouping} onChange={props.onGroupingChange} />
         </Popover>}
+        {canGroup && props.grouping !== 'none' && <Combobox
+          icon={<ListIcon size={16} />}
+          label="Nombres de zonas"
+          heading="Nombres de zonas"
+          value={props.showZoneNames ? 'show' : 'hide'}
+          onChange={(value) => props.onShowZoneNamesChange(value === 'show')}
+          options={[
+            { value: 'show', label: 'Mostrar nombres' },
+            { value: 'hide', label: 'Ocultar nombres' },
+          ]}
+        />}
         <button
           className="btn ghost tool clear-btn"
           onClick={props.onClearAll}

@@ -12,10 +12,10 @@ function DeckOverlay(props: LayerOptions) {
   const overlay = useControl<MapboxOverlay>(
     () => new MapboxOverlay({ interleaved: true, getTooltip: zoneTooltip }),
   )
-  const { zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, grouping, hoveredCell, onHoverCell } = props
+  const { zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, grouping, showZoneNames, hoveredCell, onHoverCell } = props
   const layers = useMemo(
-    () => buildLayers({ zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, grouping, hoveredCell, onHoverCell }),
-    [zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, grouping, hoveredCell, onHoverCell],
+    () => buildLayers({ zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, grouping, showZoneNames, hoveredCell, onHoverCell }),
+    [zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark, grouping, showZoneNames, hoveredCell, onHoverCell],
   )
   useLayoutEffect(() => {
     const borders = mapBorders({ zones, unprofitable, metric, dark, grouping, selected, hoveredCell })
