@@ -5,6 +5,13 @@
 #   .\scripts\start.ps1 -Pipeline     force the pipeline to run again
 #   .\scripts\start.ps1 -NoPipeline   never run the pipeline (demo data only)
 #   .\scripts\start.ps1 -NoDb         skip Docker/PostGIS (demo mode, catalogue not saved)
+#   .\scripts\start.ps1 -Restore      restore data\processed\nawi-db.dump even if already restored
+#   .\scripts\start.ps1 -NoRestore    never restore the dump
+#
+# If data\processed\nawi-db.dump exists, it is restored automatically the first time and again
+# whenever the file changes (its SHA-256 is stored as a comment on the database). Restoring
+# replaces the database contents, so local changes (field businesses, chats) are lost. With a
+# dump the pipeline is skipped: the predictions are already inside it.
 #
 # If PowerShell blocks the script (execution policy), run it like this instead:
 #   powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
@@ -14,7 +21,9 @@
 param(
     [switch]$Pipeline,
     [switch]$NoPipeline,
-    [switch]$NoDb
+    [switch]$NoDb,
+    [switch]$Restore,
+    [switch]$NoRestore
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,11 +33,15 @@ Set-Location $Root
 
 $PipelineMode = 'auto'
 $UseDb = $true
+$RestoreMode = 'auto'
 if ($Pipeline) { $PipelineMode = 'force' }
 if ($NoPipeline) { $PipelineMode = 'never' }
+if ($Restore) { $RestoreMode = 'force' }
+if ($NoRestore) { $RestoreMode = 'never' }
 if ($NoDb) { $UseDb = $false; $PipelineMode = 'never' }
 
 $Marker = Join-Path $Root 'data\processed\.pipeline_done'
+$Dump = Join-Path $Root 'data\processed\nawi-db.dump'
 
 function Log([string]$Message) {
     Write-Host ""
@@ -71,6 +84,29 @@ if ($UseDb) {
     }
     Log '2/5 Database (PostgreSQL + PostGIS). Docker Desktop must be running.'
     Run docker compose -f infra/docker-compose.yml --env-file .env up -d --wait
+
+    if (($RestoreMode -ne 'never') -and (Test-Path $Dump)) {
+        # The dump's SHA-256 is kept as a comment on the database, so a recreated volume or a
+        # new dump is detected and a dump already restored is not restored again.
+        $want = (Get-FileHash -Algorithm SHA256 $Dump).Hash.ToLower()
+        $psql = 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atq'
+        $query = "select coalesce(shobj_description(oid, 'pg_database'), '') from pg_database where datname = current_database();"
+        $have = ($query | & docker exec -i nawi-db sh -c $psql | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read the dump marker from the database.' }
+        if (($RestoreMode -eq 'force') -or ($have -ne "nawi-dump:$want")) {
+            Log '2b/5 Restoring the database from data\processed\nawi-db.dump (new or changed)'
+            Write-Host 'This replaces the database contents with the dump.'
+            Run docker cp $Dump nawi-db:/tmp/nawi-db.dump
+            Run docker exec nawi-db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --clean --if-exists /tmp/nawi-db.dump; rc=$?; rm -f /tmp/nawi-db.dump; exit $rc'
+            $mark = "select format('comment on database %I is %L', current_database(), 'nawi-dump:$want') \gexec"
+            $mark | & docker exec -i nawi-db sh -c $psql | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Could not store the dump marker in the database.' }
+        } else {
+            Write-Host 'Dump already restored (unchanged); use -Restore to restore it again.'
+        }
+        # The dump already holds the predictions: no need to download and train.
+        if ($PipelineMode -eq 'auto') { $PipelineMode = 'never' }
+    }
 } else {
     Log '2/5 Database skipped (-NoDb)'
 }
