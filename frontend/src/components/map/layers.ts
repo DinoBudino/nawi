@@ -3,8 +3,9 @@ import { IconLayer, PathLayer, PolygonLayer, TextLayer } from '@deck.gl/layers'
 import { cellToBoundary } from 'h3-js'
 import type { Branch, UnprofitableZone, Zone } from '../../api'
 import { BRANCH_ROLES, branchRole, houseIconUrl, type BranchRole } from './branches'
-import { buildGroups, groupLayers, type Grouping } from './groups'
+import { buildGroups, groupLayers, hoveredGroupCell, type Grouping, type ZoneGroup } from './groups'
 import { metricScale, type MapMetric } from './metrics'
+import type { AnimatedBorder } from './selectionBorder'
 
 type Rgb = [number, number, number]
 type Rgba = [number, number, number, number]
@@ -42,8 +43,20 @@ function scaleColor(value: number, alpha = HEX_ALPHA): Rgba {
   const index = Math.min(COLOR_SCALE.length - 1, Math.floor(value * COLOR_SCALE.length))
   return [...COLOR_SCALE[index], alpha]
 }
-// With a grouping on, the hexagons fade so the groups' colours lead (the grid still shows).
-const GROUPED_HEX_ALPHA = 30
+function groupMetricColor(metric: MapMetric, zones: Zone[], dark = false) {
+  const scale = metricScale(metric, zones)
+  return (group: ZoneGroup): Rgb => {
+    const ranked = group.members.filter((member): member is Zone => !('reason' in member))
+    if (!ranked.length) {
+      const inclusion = group.members.filter((member) => 'reason' in member && member.reason === 'inclusion').length
+      return inclusion > group.members.length / 2
+        ? dark ? INCLUSION_LINE_DARK : INCLUSION_LINE
+        : dark ? SATURATED_FILL_DARK : SATURATED_FILL
+    }
+    const average = ranked.reduce((sum, zone) => sum + scale(zone), 0) / ranked.length
+    return scaleColor(average).slice(0, 3) as Rgb
+  }
+}
 
 /** Use the selected hexagon's RGB for the moving border, at full opacity. */
 export function selectionColor(
@@ -71,6 +84,21 @@ export function findZone(zones: Zone[], unprofitable: UnprofitableZone[] | undef
   return zones.find((z) => z.h3 === h3) ?? unprofitable?.find((z) => z.h3 === h3)
 }
 
+export function mapBorders({ zones, unprofitable = [], metric, dark, grouping = 'none', selected, hoveredCell }: Pick<LayerOptions, 'zones' | 'unprofitable' | 'metric' | 'dark' | 'grouping' | 'selected' | 'hoveredCell'>): AnimatedBorder[] {
+  const borders: AnimatedBorder[] = []
+  const hovered = grouping !== 'none'
+    ? hoveredGroupCell(buildGroups(zones, unprofitable, grouping), hoveredCell, groupMetricColor(metric, zones, dark))
+    : null
+  const selectedZone = findZone(zones, unprofitable, selected)
+  if (selectedZone && selected !== hoveredCell) {
+    borders.push({ id: 'selected-border-sweep', ring: zoneRing(selectedZone), color: selectionColor(selectedZone, zones, metric, dark), width: 5 })
+  }
+  if (hovered) {
+    borders.push({ id: 'hover-border-sweep', ring: zoneRing(hovered.zone), color: hovered.color, width: 4 })
+  }
+  return borders
+}
+
 /** A point the map should fly to (new object = new flight). */
 export type MapFocus = { lat: number; lng: number; zoom: number; label: string }
 
@@ -84,7 +112,7 @@ export type LayerOptions = {
   onSelect: (h3: string) => void
   focus?: MapFocus | null
   dark?: boolean // dark theme: lighter outlines over the dark base map
-  grouping?: Grouping // EXPERIMENT: sector/district outlines over the hexagons
+  grouping?: Grouping // sector/district fills over the hexagons
   hoveredCell?: string | null // hexagon under the cursor while grouped
   onHoverCell?: (h3: string | null) => void
 }
@@ -116,9 +144,9 @@ export function buildLayers({
       id: 'unprofitable',
       data: unprofitable,
       getPolygon: (z) => zoneRing(z),
-      getFillColor: (z) => (z.reason === 'saturated' ? [...saturatedFill, 120] : [...inclusionLine, 8]),
+      getFillColor: (z) => grouping !== 'none' ? [0, 0, 0, 0] : z.reason === 'saturated' ? [...saturatedFill, 120] : [...inclusionLine, 8],
       // Inclusion candidates get their edge from the dashed layer below.
-      getLineColor: (z) => z.h3 === selected ? [0, 0, 0, 0] : z.reason === 'saturated' ? defaultLine : [0, 0, 0, 0],
+      getLineColor: (z) => grouping !== 'none' || z.h3 === selected ? [0, 0, 0, 0] : z.reason === 'saturated' ? defaultLine : [0, 0, 0, 0],
       getLineWidth: 1,
       lineWidthUnits: 'pixels',
       pickable: true,
@@ -126,13 +154,13 @@ export function buildLayers({
         if (object) onSelect(object.h3)
       },
       updateTriggers: {
-        getFillColor: [dark],
-        getLineColor: [selected, dark],
+        getFillColor: [dark, grouping],
+        getLineColor: [selected, dark, grouping],
       },
     }),
     new PathLayer<UnprofitableZone, PathStyleExtensionProps<UnprofitableZone>>({
       id: 'unprofitable-edge',
-      data: unprofitable.filter((z) => z.reason === 'inclusion' && z.h3 !== selected),
+      data: grouping === 'none' ? unprofitable.filter((z) => z.reason === 'inclusion' && z.h3 !== selected) : [],
       getPath: (z) => {
         const ring = zoneRing(z)
         return [...ring, ring[0]]
@@ -149,8 +177,8 @@ export function buildLayers({
       id: 'zones',
       data: zones,
       getPolygon: (z) => zoneRing(z),
-      getFillColor: (z) => (isDimmed(z.h3) ? dimmed : scaleColor(scale(z), grouping === 'none' ? HEX_ALPHA : GROUPED_HEX_ALPHA)),
-      getLineColor: (z) => z.h3 === selected ? [0, 0, 0, 0] : isOutlined(z.h3) ? selectedLine : defaultLine,
+      getFillColor: (z) => grouping !== 'none' ? [0, 0, 0, 0] : isDimmed(z.h3) ? dimmed : scaleColor(scale(z)),
+      getLineColor: (z) => grouping !== 'none' || z.h3 === selected ? [0, 0, 0, 0] : isOutlined(z.h3) ? selectedLine : defaultLine,
       getLineWidth: (z) => (isOutlined(z.h3) ? 2.5 : 1),
       lineWidthUnits: 'pixels',
       pickable: true,
@@ -159,7 +187,7 @@ export function buildLayers({
       },
       updateTriggers: {
         getFillColor: [highlighted, metric, zones, dark, grouping],
-        getLineColor: [highlighted, selected, dark],
+        getLineColor: [highlighted, selected, dark, grouping],
         getLineWidth: [highlighted, selected],
       },
     }),
@@ -167,7 +195,8 @@ export function buildLayers({
       groups: buildGroups(zones, unprofitable, grouping),
       onSelect,
       dark,
-      palette: COLOR_SCALE,
+      colorOfGroup: groupMetricColor(metric, zones, dark),
+      metric,
       ring: zoneRing,
       hoveredCell,
       onHoverCell,

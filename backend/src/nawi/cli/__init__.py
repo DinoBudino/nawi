@@ -30,8 +30,8 @@ def main(verbose: bool = typer.Option(False, "--verbose", "-v", help="Debug logg
 
 
 @app.command()
-def api(port: int = 8000, reload: bool = True) -> None:
-    """Serve the API at http://localhost:8000 (docs at /docs)."""
+def api(port: int = 8000, reload: bool = False) -> None:
+    """Serve the API at http://localhost:8000 (docs at /docs); use --reload if needed."""
     import uvicorn
 
     uvicorn.run("nawi.api.main:app", host="127.0.0.1", port=port, reload=reload)

@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GoogleMapsOverlay } from '@deck.gl/google-maps'
 import { APIProvider, ColorScheme, ControlPosition, Map, useMap } from '@vis.gl/react-google-maps'
-import { buildLayers, findZone, selectionColor, zoneRing, type LayerOptions } from './layers'
+import { buildLayers, findZone, mapBorders, type LayerOptions } from './layers'
 import { CENTER, FOCUS_ZOOM, ZOOM } from './config'
 import { CAMERA_MOVE_MS, easeOutCubic, longitudeWithCardOffset, projectGooglePoint, zoneInComfortableView } from './motion'
-import { animateSelectionBorder } from './selectionBorder'
+import { animateBorders } from './selectionBorder'
 import { zoneTooltip } from './tooltip'
 
 type Camera = { center: { lat: number; lng: number }; zoom: number }
@@ -55,16 +55,16 @@ function DeckOverlay({ carried, ...props }: LayerOptions & { carried: boolean })
     return () => overlay.setMap(null)
   }, [map, overlay])
   useLayoutEffect(() => {
-    const zone = findZone(zones, unprofitable, selected)
-    if (!zone || !selected) {
+    const borders = mapBorders({ zones, unprofitable, metric, dark, grouping, selected, hoveredCell })
+    if (!borders.length) {
       overlay.setProps({ layers })
       return
     }
     const iconIndex = layers.findIndex((layer) => layer.id === 'branches')
-    return animateSelectionBorder(zoneRing(zone), selectionColor(zone, zones, metric, dark), (border) =>
-      overlay.setProps({ layers: [...layers.slice(0, iconIndex), border, ...layers.slice(iconIndex)] }),
+    return animateBorders(borders, (animated) =>
+      overlay.setProps({ layers: [...layers.slice(0, iconIndex), ...animated, ...layers.slice(iconIndex)] }),
     )
-  }, [overlay, layers, zones, unprofitable, selected, metric, dark])
+  }, [overlay, layers, zones, unprofitable, selected, metric, dark, grouping, hoveredCell])
 
   const target = findZone(zones, unprofitable, selected)
   const targetLat = target?.lat

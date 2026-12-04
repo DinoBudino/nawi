@@ -1,7 +1,6 @@
-// EXPERIMENT: an aggregated view drawn over the hexagons (sector or district), with the sums of
-// their figures on hover. The hexagons stay as they are; this only adds an outline layer.
+// Aggregated sector and district fills over the hexagons, with their sums on hover.
 import type { PickingInfo } from '@deck.gl/core'
-import { PathLayer, PolygonLayer, TextLayer } from '@deck.gl/layers'
+import { PolygonLayer, TextLayer } from '@deck.gl/layers'
 import { cellsToMultiPolygon } from 'h3-js'
 import type { UnprofitableZone, Zone } from '../../api'
 import { formatMargin, formatNumber } from '../../format'
@@ -95,11 +94,19 @@ export function buildGroups(
 type Rgba = [number, number, number, number]
 type Cell = { zone: Zone | UnprofitableZone; group: ZoneGroup }
 
+export function hoveredGroupCell(groups: ZoneGroup[], h3: string | null | undefined, colorOfGroup: (group: ZoneGroup) => [number, number, number]) {
+  if (!h3 || !groups.length) return null
+  const group = groups.find((g) => g.members.some((zone) => zone.h3 === h3))
+  const zone = group?.members.find((member) => member.h3 === h3)
+  return group && zone ? { zone, color: [...colorOfGroup(group), 255] as [number, number, number, number] } : null
+}
+
 export function groupLayers({
   groups,
   onSelect,
   dark,
-  palette,
+  colorOfGroup,
+  metric,
   ring,
   hoveredCell,
   onHoverCell,
@@ -107,26 +114,22 @@ export function groupLayers({
   groups: ZoneGroup[]
   onSelect: (h3: string) => void
   dark?: boolean
-  palette: [number, number, number][]
+  colorOfGroup: (group: ZoneGroup) => [number, number, number]
+  metric: string
   /** A zone's outline (clipped at the coast), from layers.ts. */
   ring: (zone: Zone | UnprofitableZone) => [number, number][]
   hoveredCell?: string | null
   onHoverCell?: (h3: string | null) => void
 }) {
   if (!groups.length) return []
-  // Each group gets one colour from its total gap, by rank, so the five steps are all used.
-  const order = [...groups].sort((a, b) => a.sums.gap - b.sums.gap).map((g) => g.id)
   const cells: Cell[] = groups.flatMap((group) => group.members.map((zone) => ({ zone, group })))
   const hovered = cells.find((c) => c.zone.h3 === hoveredCell)
-  const fillOf = (g: ZoneGroup): Rgba => {
-    const step = Math.min(palette.length - 1, Math.floor((order.indexOf(g.id) / order.length) * palette.length))
+  const fillOf = (g: ZoneGroup): [number, number, number, number] => {
     // The group under the cursor gets a little stronger.
-    return [...palette[step], g === hovered?.group ? 165 : 115]
+    return [...colorOfGroup(g), g === hovered?.group ? 165 : 85]
   }
   const ink: Rgba = dark ? [236, 231, 223, 235] : [34, 57, 92, 235]
   const halo: Rgba = dark ? [18, 17, 16, 170] : [255, 255, 255, 220]
-  const rings = groups.flatMap((g) => g.polygons.flatMap((p) => p.map((r) => ({ group: g, ring: r }))))
-  const hoveredRing = hovered ? [{ ring: [...ring(hovered.zone), ring(hovered.zone)[0]] }] : []
   return [
     // One colour per group over the faded hexagons.
     new PolygonLayer<{ group: ZoneGroup; polygon: [number, number][][] }>({
@@ -135,28 +138,7 @@ export function groupLayers({
       getPolygon: (d) => d.polygon,
       getFillColor: (d) => fillOf(d.group),
       stroked: false,
-      updateTriggers: { getFillColor: [hovered?.group.id, dark] },
-    }),
-    // Group outline with a halo, so it reads over any colour.
-    new PathLayer<{ ring: [number, number][] }>({
-      id: 'group-edge-halo',
-      data: rings,
-      getPath: (d) => d.ring,
-      getColor: halo,
-      getWidth: 5,
-      widthUnits: 'pixels',
-      jointRounded: true,
-      updateTriggers: { getColor: [dark] },
-    }),
-    new PathLayer<{ ring: [number, number][] }>({
-      id: 'group-edge',
-      data: rings,
-      getPath: (d) => d.ring,
-      getColor: ink,
-      getWidth: 2,
-      widthUnits: 'pixels',
-      jointRounded: true,
-      updateTriggers: { getColor: [dark] },
+      updateTriggers: { getFillColor: [hovered?.group.id, metric, dark] },
     }),
     // The hexagons again, invisible, on top: they take the hover (tooltip with the group's sums
     // and the hexagon's name) and the click (zone card).
@@ -172,27 +154,6 @@ export function groupLayers({
       onClick: ({ object }) => {
         if (object) onSelect((object as Cell).zone.h3)
       },
-    }),
-    // The hexagon under the cursor: a firm edge, like the selected one.
-    new PathLayer<{ ring: [number, number][] }>({
-      id: 'group-hover-halo',
-      data: hoveredRing,
-      getPath: (d) => d.ring,
-      getColor: halo,
-      getWidth: 6,
-      widthUnits: 'pixels',
-      jointRounded: true,
-      updateTriggers: { getColor: [dark] },
-    }),
-    new PathLayer<{ ring: [number, number][] }>({
-      id: 'group-hover',
-      data: hoveredRing,
-      getPath: (d) => d.ring,
-      getColor: ink,
-      getWidth: 3,
-      widthUnits: 'pixels',
-      jointRounded: true,
-      updateTriggers: { getColor: [dark] },
     }),
     new TextLayer<ZoneGroup>({
       id: 'group-labels',
