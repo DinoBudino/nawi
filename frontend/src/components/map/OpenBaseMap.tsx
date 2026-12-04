@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { MapboxOverlay } from '@deck.gl/mapbox'
 import { Map, NavigationControl, useControl, useMap } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { buildLayers, findZone, zoneRing, type LayerOptions } from './layers'
+import { buildLayers, findZone, selectionColor, zoneRing, type LayerOptions } from './layers'
 import { CENTER, FOCUS_ZOOM, OPEN_MAP_STYLE, OPEN_MAP_STYLE_DARK, ZOOM } from './config'
 import { CAMERA_MOVE_MS, ZONE_CARD_OFFSET_PX, easeOutCubic, zoneInComfortableView } from './motion'
 import { animateSelectionBorder } from './selectionBorder'
@@ -17,14 +17,17 @@ function DeckOverlay(props: LayerOptions) {
     () => buildLayers({ zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark }),
     [zones, unprofitable, branches, metric, highlighted, selected, onSelect, dark],
   )
-  useEffect(() => {
+  useLayoutEffect(() => {
     const zone = findZone(zones, unprofitable, selected)
-    if (!zone) {
+    if (!zone || !selected) {
       overlay.setProps({ layers })
       return
     }
-    return animateSelectionBorder(zoneRing(zone), Boolean(dark), (border) => overlay.setProps({ layers: [...layers, border] }))
-  }, [overlay, layers, zones, unprofitable, selected, dark])
+    const iconIndex = layers.findIndex((layer) => layer.id === 'branches')
+    return animateSelectionBorder(zoneRing(zone), selectionColor(zone, zones, metric, dark), (border) =>
+      overlay.setProps({ layers: [...layers.slice(0, iconIndex), border, ...layers.slice(iconIndex)] }),
+    )
+  }, [overlay, layers, zones, unprofitable, selected, metric, dark])
   return null
 }
 

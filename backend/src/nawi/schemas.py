@@ -132,6 +132,22 @@ class ZonesResponse(BaseModel):
     unprofitable: list[UnprofitableZone] = []
 
 
+class RankingPageRequest(BaseModel):
+    filters: ZoneFilters
+    district: str | None = None
+    no_competition: bool = False
+    high_gap: bool = False
+    reliable: bool = False
+    allowed_h3: list[str] | None = None
+    offset: int = Field(0, ge=0)
+    page_size: int = Field(25, ge=1, le=100)
+
+
+class RankingPage(BaseModel):
+    zones: list[Zone]
+    total: int
+
+
 class ZoneDetailResponse(BaseModel):
     source: DataSource
     synthetic: bool

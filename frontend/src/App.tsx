@@ -176,7 +176,9 @@ export default function App({
       else if (result.kind === 'zone') openZone(result.h3)
       else {
         const { lat, lng, name } = result.branch
-        setFocus({ lat, lng, zoom: 15, label: name })
+        setSelected(null)
+        setDrawerOpen(false)
+        setFocus({ lat, lng, zoom: 17.5, label: name })
       }
     },
     [openZone],
@@ -271,6 +273,14 @@ export default function App({
                 summary={summary}
                 selected={selected}
                 error={error}
+                query={{
+                  filters: { branch, inclusion_weight: inclusionWeight, max_minutes: maxMinutes, only_profitable: true },
+                  district: filters.district,
+                  no_competition: filters.noCompetition,
+                  high_gap: filters.highGap,
+                  reliable: filters.reliable,
+                  allowed_h3: onlyZones ? [...onlyZones] : null,
+                }}
                 onSelect={select}
                 onExportCsv={exportCsv}
               />

@@ -9,6 +9,8 @@ from nawi.schemas import (
     BusinessesResponse,
     FieldBusinessIn,
     FieldBusinessOut,
+    RankingPage,
+    RankingPageRequest,
     UnplacedBusinessesResponse,
     ZoneDetailResponse,
     ZoneFilters,
@@ -53,6 +55,11 @@ def list_zones(
         limit=limit,
     )
     return zone_service.list_zones(repos.zones, filters)
+
+
+@router.post("/ranking", response_model=RankingPage)
+def ranking_page(request: RankingPageRequest, repos: ReposDep) -> RankingPage:
+    return zone_service.ranking_page(repos.zones, request)
 
 
 @router.get("/{h3}")

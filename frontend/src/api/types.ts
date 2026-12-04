@@ -78,6 +78,17 @@ export type ZonesResponse = {
   unprofitable: UnprofitableZone[]
 }
 
+export type RankingPageQuery = {
+  filters: ZoneFilters
+  district: string | null
+  no_competition: boolean
+  high_gap: boolean
+  reliable: boolean
+  allowed_h3: string[] | null
+}
+
+export type RankingPage = { zones: Zone[]; total: number }
+
 export type ZoneDetailResponse = { source: DataSource; synthetic: boolean; zone: ZoneDetail }
 
 export type Branch = {
