@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import { normalize } from '../text'
 import { api, type Assignment, type AssignmentsResponse, type Team, type TeamInput } from '../api'
 import { useSession } from '../session'
 import { Modal } from './Modal'
 import { ModalPresence } from './ModalPresence'
 import { AssignModal } from './AssignModal'
 import { Combobox } from '../components/filters/Combobox'
-import { PersonAddIcon, TeamIcon, TrashIcon } from '../components/icons'
+import { InfoIcon, PersonAddIcon, TeamIcon, TrashIcon } from '../components/icons'
 import { formatDate } from './labels'
 import { LoadingState } from './LoadingState'
 
@@ -14,11 +15,20 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
   const [data, setData] = useState<AssignmentsResponse | null>(null)
   const [loadedVersion, setLoadedVersion] = useState(-1)
   const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
   const [team, setTeam] = useState<{ id: number | null; value: TeamInput } | null>(null)
   const [assignment, setAssignment] = useState<Assignment | null>(null)
   const [busy, setBusy] = useState(false)
   const leader = user.role === 'lider'
   const loading = loadedVersion !== version
+  const query = normalize(search.trim())
+  const teams = (data?.teams ?? []).filter((t) => !query || normalize([
+    t.name,
+    ...t.memberships.map((m) => t.members.find((u) => u.id === m.user_id)?.full_name ?? ''),
+  ].join(' ')).includes(query))
+  const assignments = (data?.assignments ?? []).filter((a) => !query || normalize([
+    a.zone_name ?? a.h3, a.h3, a.team_name ?? '', a.advisor_name ?? '',
+  ].join(' ')).includes(query))
   useEffect(() => {
     let current = true
     api.assignments()
@@ -39,20 +49,30 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
       <p className="small">Equipos y planificación por períodos · {user.branch ?? user.sede}</p></div>
       {leader && <button className="btn primary" onClick={() => edit()}><TeamIcon size={17} />Crear equipo</button>}
     </section>
-    {error && !team && <p className="error" role="alert">{error}</p>}
-    <section className={`card panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}><h2>Equipos</h2>
-      <p className="small">Un asesor puede cambiar de equipo en otro período; los días Desde y Hasta están incluidos.</p>
+    {error && !team && <p className="error assignments-error" role="alert">{error}</p>}
+    <section className="card panel filters-bar assignments-filters" aria-label="Filtros de equipos y zonas">
+      <span className="sec">Filtros</span>
+      <div className="filters-bar-fields">
+        <label className="field search-field">
+          <span className="label">Buscar equipos o zonas</span>
+          <input className="search" type="search" placeholder="Equipo, asesor o zona" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        {search && <button type="button" className="text-btn" onClick={() => setSearch('')}>Limpiar</button>}
+      </div>
+    </section>
+    <section className={`card panel teams-panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}>
+      <h2 className="panel-heading">Equipos<InfoTip id="teams-help" label="Información sobre equipos" text="Un asesor puede cambiar de equipo en otro período; los días Desde y Hasta están incluidos." /></h2>
       {loading && <LoadingState label="Cargando equipos…" />}
-      {!loading && (data?.teams ?? []).map((t) => <div className="block" key={t.id}>
+      {!loading && teams.map((t) => <div className="block" key={t.id}>
         <div className="between"><h3>{t.name}</h3>{leader && <button className="btn ghost" onClick={() => edit(t)}>Editar equipo</button>}</div>
         <ul>{t.memberships.map((m) => <li key={`${m.user_id}-${m.starts_on}`}>
           {t.members.find((u) => u.id === m.user_id)?.full_name} · {formatDate(m.starts_on)} — {formatDate(m.ends_on)}
         </li>)}</ul>
       </div>)}
-      {!loading && data?.teams.length === 0 && <p>No hay equipos. Crea uno para planificar.</p>}
+      {!loading && data && teams.length === 0 && <p>{query ? 'No hay equipos que coincidan con la búsqueda.' : 'No hay equipos. Crea uno para planificar.'}</p>}
     </section>
-    <section className={`card panel table-panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}><h2>Planificación de zonas</h2>
-      <p className="small">Selecciona una zona del mapa para crear una asignación.</p>
+    <section className={`card panel table-panel assignments-table-panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}>
+      <h2 className="panel-heading">Planificación de zonas<InfoTip id="planning-help" label="Información sobre planificación de zonas" text="Selecciona una zona del mapa para crear una asignación." /></h2>
       <div className="table-wrap">
         <table className="ztable">
           <thead>
@@ -64,7 +84,7 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
           </thead>
           <tbody>
             {loading && <tr className="static"><td colSpan={4}><LoadingState label="Cargando asignaciones…" /></td></tr>}
-            {!loading && (data?.assignments ?? []).map((a) => (
+            {!loading && assignments.map((a) => (
               <tr className={leader ? undefined : 'static'} key={a.id} tabIndex={leader ? 0 : undefined}
                 onClick={leader ? () => setAssignment(a) : undefined}
                 onKeyDown={leader ? (e) => { if (e.key === 'Enter') setAssignment(a) } : undefined}>
@@ -74,8 +94,8 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
                 <td>{formatDate(a.ends_on)}</td>
               </tr>
             ))}
-            {!loading && data?.assignments.length === 0 && (
-              <tr className="static"><td colSpan={4} className="small">No hay zonas planificadas todavía.</td></tr>
+            {!loading && data && assignments.length === 0 && (
+              <tr className="static"><td colSpan={4} className="small">{query ? 'No hay zonas que coincidan con la búsqueda.' : 'No hay zonas planificadas todavía.'}</td></tr>
             )}
           </tbody>
         </table>
@@ -116,4 +136,11 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
       {assignment && <AssignModal h3={assignment.h3} assignment={assignment} onClose={() => setAssignment(null)} onAssigned={() => { setAssignment(null); onChanged() }} />}
     </ModalPresence>
   </div>
+}
+
+function InfoTip({ id, label, text }: { id: string; label: string; text: string }) {
+  return <span className="info-tip">
+    <button type="button" className="info-tip-button" aria-label={label} aria-describedby={id}><InfoIcon size={17} /></button>
+    <span className="info-tip-text" id={id} role="tooltip">{text}</span>
+  </span>
 }

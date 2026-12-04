@@ -791,6 +791,16 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .panel { display: flex; flex-direction: column; gap: 14px; padding: 18px; min-width: 0; }
 .filters-panel { position: sticky; top: 0; }
 .filters-bar { grid-column: 1 / -1; gap: 12px; }
+.assignments-error { grid-column: 1 / -1; }
+.assignments-filters .text-btn { align-self: flex-end; height: 34px; }
+.panel-heading { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; }
+.teams-panel:has(.info-tip:hover), .teams-panel:has(.info-tip:focus-within), .assignments-table-panel:has(.info-tip:hover), .assignments-table-panel:has(.info-tip:focus-within) { position: relative; z-index: 3; }
+.info-tip { position: relative; display: inline-flex; align-items: center; flex: none; }
+.info-tip-button { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--muted); }
+.info-tip-button:hover, .info-tip-button:focus-visible { color: var(--brand); background: var(--brand-soft); }
+.info-tip-text { position: absolute; z-index: 15; top: calc(100% + 8px); left: 0; width: min(280px, calc(100vw - 48px)); padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); box-shadow: var(--elev-2); font: 400 12px/1.45 'Archivo', system-ui, sans-serif; visibility: hidden; opacity: 0; pointer-events: none; }
+.assignments-table-panel .info-tip-text { left: auto; right: 0; }
+.info-tip:hover .info-tip-text, .info-tip:focus-within .info-tip-text { visibility: visible; opacity: 1; }
 .filters-bar-fields { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: flex-start; }
 .filters-bar-fields .search-field { flex: 1 1 220px; max-width: 320px; }
 .filters-bar-fields .search { padding: 7px 10px; font-size: 13px; }
