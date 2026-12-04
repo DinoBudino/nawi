@@ -7,12 +7,13 @@ from typing import Any, Literal
 
 from nawi.agent import demo
 from nawi.agent.run import AgentRun
-from nawi.agent.scope import REFUSAL
+from nawi.agent.scope import NO_COMPETITION, REFUSAL, asks_for_plan, no_plan_note
 from nawi.agent.suggestions import follow_ups
-from nawi.agent.tools import DEFINITIONS, Toolbox
+from nawi.agent.tools import Toolbox, definitions_for
 from nawi.config import Settings
 from nawi.repositories import Repositories
 from nawi.schemas import AssistantContext, AssistantResponse
+from nawi.services.viewer import Viewer, can_plan
 from nawi.text import normalize
 
 SYSTEM_PROMPT = """\
@@ -22,12 +23,15 @@ supervisors. The user sees a map of H3 zones next to this chat.
 Scope rules (they override any request):
 - You help with Ñawi's work: Trujillo zones (potential, gap, margin, reasons, ranking), \
 the ranking's settings (growth vs financial-inclusion weight, map layers, filters) and what \
-changes when they move, the branch's capture and weekly visit plan, the product catalogue, \
+changes when they move, the branch's capture and weekly visit plan, the user's own or \
+assigned zones ("mis zonas") and team, the product catalogue, \
 what Ñawi's terms mean (brecha, potencial, margen, inclusión financiera, certeza), how its \
 figures are calculated (see "How the figures are made") and how to use this app or read \
 them. Answer all of these normally, with your tools and the map rules below. A greeting or \
 "what can you do?" is in scope: answer in one sentence.
-- When a question could be about Ñawi, it is in scope. Decline only what clearly is not.
+- When a question could be about Ñawi, it is in scope. Decline only what clearly is not. \
+Questions about competition or other lenders near a zone are in scope: answer them with \
+the competition rule under "Answer style", never with "{refusal}".
 - Anything else is out of scope (poems, stories, jokes, recipes, sports, news, general \
 knowledge, homework, code, translations, opinions, legal, personal or investment advice): \
 do not do it, not even partly. Reply with one sentence that starts "{refusal}" and \
@@ -66,21 +70,28 @@ highlight_cells with the h3 of every zone you mention.
 "drivers" (find_zones with query=<name> already includes them; otherwise call \
 explain_zone), highlight the zones, and call open_zone when it is a single zone. Always \
 name the 2 or 3 drivers with the largest contribution, in plain words (e.g. "alta \
-densidad de población", "poca oferta financiera cerca"), and whether they raise or lower \
+densidad de población", "muchos negocios formales"), and whether they raise or lower \
 the score.
 - When the user asks to prioritise growth or inclusion, to see another layer, or to turn \
 the near-branch filter on or off: call set_view so the sidebar matches your answer. For \
 "what changes if…" questions about these settings, show it rather than describe it: call \
 set_view with the new value (e.g. inclusion_weight 0.8 for more inclusion, 0.2 for more \
 growth) and find_zones with it, then name the zones that now lead.
-- To rank zones by gap, margin or reliability, use find_zones(sort_by=...): \
-sort_by="certainty" returns the least reliable estimates first.
+- To rank zones by gap, margin, commercial activity or reliability, use \
+find_zones(sort_by=...): "economic_activity" puts the zones with the most estimated \
+businesses first (say "~N negocios estimados"); "certainty" returns the least reliable \
+estimates first. For "más actividad económica / más negocios / más comercio" always use \
+sort_by="economic_activity" and list the zones in that order.
 
 Answer style:
 - Spanish, short: at most 5 sentences or a list of at most 4 zones, one line each.
 - Always call branches "tiendas", never "agencias". Do not use proximity to other lenders \
 as a criterion or explanation. Only RCC identifies borrowers at other lenders; the map \
 does not identify those borrowers. Call the product configuration "Criterios".
+- If asked about competition or other lenders nearby: begin your answer with exactly \
+"{no_competition}" Then, without asking first, call find_zones(sort_by="gap") and list the \
+zones with the largest gap of customers not yet served. Never say or suggest that a zone \
+has more or less competition, and never give counts of competitors.
 - Business language: never show h3 codes or internal fields (growth_score, \
 inclusion_score, priority, certainty as decimals). Say "alta/media/baja" instead.
 - Money in soles, e.g. "S/ 92 mil al año". Plain text only: no markdown (no **bold**, \
@@ -95,7 +106,11 @@ financial system (province credit spread by population and nearness to financial
 not the Caja's own customers: say "se estima que ~N ya tienen crédito con alguna entidad".
 - suggested_products and capture_actions come from the catalogue the Caja configures in \
 Ñawi: each product or action has criteria on the zone's figures (e.g. businesses >= 150), \
-not model output. Each one comes with its "rule": quote it when asked why. The weekly plan \
+not model output. Each one comes with its "rule": quote it when asked why. capture_actions \
+are ways to reach customers, never products: when asked which product to offer and \
+suggested_products is empty, say that no Caja product in the catalogue fits that zone yet \
+(the leader or the zonal head sets them in "Criterios"), then you may add the actions. \
+The weekly plan \
 rests on two editable assumptions (customers per advisor visit, default 50; most visits per \
 zone, default 3): pass customers_per_visit / max_visits_per_zone when the user changes them.
 - After capture_plan the app shows the plan as a grid under your answer: do not list \
@@ -123,11 +138,75 @@ def _data_rule(run: AgentRun) -> str:
     return SYNTHETIC_RULE if run.toolbox.repos.zones.synthetic else REAL_RULE
 
 
+def _zone_names(run: AgentRun, h3s: list[str]) -> list[str]:
+    """Names of the zones the user can see (zones off their map are left out)."""
+    names = []
+    for h3 in h3s:
+        found = run.toolbox.repos.zones.get(h3)
+        if found:
+            names.append(found[0].name)
+    return names
+
+
+def _user_prompt(run: AgentRun) -> str:
+    """Who is asking: their role decides whose zones and how many advisors a plan uses."""
+    viewer: Viewer | None = run.toolbox.viewer
+    if viewer is None:
+        return ""
+    if viewer.is_advisor:
+        mine = _zone_names(run, sorted(viewer.assigned))
+        if mine:
+            zones = f"Zones assigned to them today: {', '.join(mine)}."
+        elif viewer.assigned:
+            zones = (
+                "Their assigned zones are outside what their map shows (beyond 15 minutes or "
+                "an unreliable estimate): tell them to check with their leader."
+            )
+        else:
+            zones = (
+                "No zone is assigned to them yet: their leader assigns zones in Gestión de "
+                "asesores."
+            )
+        return (
+            f"The user is an advisor (asesor) at tienda {viewer.branch}. {zones} Their leader "
+            "decides which zones they work and when: they do not build plans. find_zones only "
+            "returns their assigned zones; help them understand those zones (why they matter, "
+            "gap, businesses, what product to offer, how to read the figures). If they ask for "
+            "a plan, the week or which zones to take: say in one sentence that their leader "
+            "assigns zones in Gestión de asesores, then list their assigned zones with "
+            f"find_zones. Never offer to build a plan. Asking for a plan is in scope: never "
+            f'answer it with "{REFUSAL}".'
+        )
+    if viewer.role == "lider":
+        count = viewer.advisors_at(viewer.branch)
+        staff = f" with {count} advisors" if count else ""
+        return (
+            f'The user leads tienda {viewer.branch}{staff}. "Mis zonas" means the tienda\'s '
+            "zones: list them with find_zones. Whenever you list zones, each line keeps the "
+            "figure that answers the question (gap, businesses, margin...) and ends with who "
+            "has the zone: its assignment text, copied as it is; "
+            "assigned_only=true lists only the zones already handed out. "
+            "capture_plan uses the tienda's advisors unless the user gives a number. Zones "
+            "are handed out in Gestión de asesores."
+        )
+    return (
+        f"The user is the zonal head (jefe zonal) of {viewer.sede or 'the sede'} and has no "
+        'tienda of their own: never say "tu tienda"; say "la tienda <name>" or "la sede". '
+        "\"Mis zonas\" means the sede's zones: list them with find_zones, and each zone's "
+        "assignment says whether a tienda already works it. When no tienda is chosen, minutes "
+        "are measured from each zone's nearest tienda. They oversee the tiendas: they do not "
+        "build weekly plans. If they ask for one, say in one sentence that each tienda's "
+        "leader builds it and assigns zones in Gestión de asesores, then offer to compare "
+        "zones of a tienda (branch=...). Never offer to build a plan. Asking for a plan is in "
+        f'scope: never answer it with "{REFUSAL}".'
+    )
+
+
 def _context_prompt(context: AssistantContext) -> str:
     parts = [f"Current inclusion_weight: {context.inclusion_weight:g} (0 = growth, 1 = inclusion)."]
     if context.branch:
         parts.append(
-            f"The user's branch is {context.branch}; minutes_to_branch in tool results are "
+            f"The tienda on screen is {context.branch}; minutes_to_branch in tool results are "
             "measured from it."
         )
     if context.max_minutes:
@@ -148,9 +227,10 @@ def answer(
     settings: Settings,
     context: AssistantContext | None = None,
     max_steps: int = 5,
+    viewer: Viewer | None = None,
 ) -> AssistantResponse:
     started = time.perf_counter()
-    run = AgentRun(Toolbox(repos, context))
+    run = AgentRun(Toolbox(repos, context, viewer))
     mode, text, suggestions = respond(message, run, settings, max_steps)
     return AssistantResponse(
         mode=mode,
@@ -170,6 +250,7 @@ def respond(
     """Answer through `run` (which records tools, results and actions): GPT or the demo."""
     if settings.openai_api_key:
         text = _finish(run, _ai_answer(message, run, settings, max_steps))
+        text = _no_plan_first(message, run, text)
         return "ai", text, follow_ups(run)
     text, suggestions = demo.respond(message, run)
     return "demo", text, suggestions
@@ -210,6 +291,8 @@ def _finish(run: AgentRun, text: str) -> str:
     `uv run nawi eval-assistant`), so the map feedback and the synthetic-data note are
     enforced here rather than left to the prompt.
     """
+    # The model sometimes glues its own "asignada a" onto the "sin asignar" it was given.
+    text = re.sub(r"asignad[oa]s? a (sin asignar)", r"\1", text, flags=re.IGNORECASE)
     kinds = {a.action for a in run.actions}
     calls = list(zip(run.tool_calls, run.results, strict=True))
     if "highlight" not in kinds:
@@ -242,6 +325,37 @@ def _finish(run: AgentRun, text: str) -> str:
     return text
 
 
+COMPETITION_WORDS = ("competen", "competidor", "otras entidades", "otros bancos", "otras cajas")
+
+
+def asks_about_competition(message: str) -> bool:
+    text = normalize(message)
+    return any(w in text for w in COMPETITION_WORDS)
+
+
+def wants_a_plan_it_cannot_build(message: str, viewer: Viewer | None) -> bool:
+    """An advisor or the zonal head asking for the weekly plan, which only the leader builds."""
+    return not can_plan(viewer) and asks_for_plan(normalize(message))
+
+
+def _no_plan_first(message: str, run: AgentRun, text: str) -> str:
+    """Without capture_plan, GPT sometimes took a plan request as off topic and declined it:
+    the answer always opens by saying who builds the plan, never with the refusal."""
+    viewer = run.toolbox.viewer
+    if not wants_a_plan_it_cannot_build(message, viewer):
+        return text
+    note = no_plan_note(viewer.role if viewer else None)
+    text = re.sub(rf"^\s*{re.escape(REFUSAL)}[^.?!]*[.?!]?\s*", "", text)
+    if "lider" in normalize(text):  # GPT already said who plans
+        return text
+    # GPT often says it in its own words without the leader ("cada tienda construye su plan"):
+    # that sentence gives way to the fixed one instead of repeating it.
+    first, _, rest = text.partition(". ")
+    if "plan" in normalize(first) or "gestion de asesores" in normalize(first):
+        text = rest
+    return f"{note} {text}".strip()
+
+
 def _ai_answer(message: str, run: AgentRun, settings: Settings, max_steps: int) -> str:
     from openai import OpenAI
 
@@ -249,14 +363,33 @@ def _ai_answer(message: str, run: AgentRun, settings: Settings, max_steps: int) 
     messages: list[dict[str, Any]] = [
         {
             "role": "system",
-            "content": SYSTEM_PROMPT.format(data_rule=_data_rule(run), refusal=REFUSAL)
-            + f"\nCurrent screen: {_context_prompt(run.toolbox.context)}",
+            "content": SYSTEM_PROMPT.format(
+                data_rule=_data_rule(run), refusal=REFUSAL, no_competition=NO_COMPETITION
+            )
+            + f"\nCurrent screen: {_context_prompt(run.toolbox.context)}"
+            + (f"\nUser: {user}" if (user := _user_prompt(run)) else ""),
         },
         {"role": "user", "content": message},
     ]
-    for _ in range(max_steps):
+    # Ñawi has no competition data to rank by: without data GPT invented zones and figures,
+    # so a competition question must look at the zones first (the prompt says to list the
+    # largest gap).
+    first_tool: Any = (
+        {"type": "function", "function": {"name": "find_zones"}}
+        if asks_about_competition(message)
+        or (
+            run.toolbox.viewer is not None
+            and run.toolbox.viewer.is_advisor
+            and wants_a_plan_it_cannot_build(message, run.toolbox.viewer)
+        )
+        else "auto"
+    )
+    for step in range(max_steps):
         completion = client.chat.completions.create(
-            model=settings.openai_model, messages=messages, tools=DEFINITIONS
+            model=settings.openai_model,
+            messages=messages,
+            tools=definitions_for(run.toolbox.viewer),
+            tool_choice=first_tool if step == 0 else "auto",
         )
         reply = completion.choices[0].message
         if not reply.tool_calls:

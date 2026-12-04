@@ -95,7 +95,8 @@ def _zones_in_scope(session: Session, scope: Scope) -> set[str] | None:
     near = or_(*(minutes[b].astext.cast(Float) <= BRANCH_REACH_MINUTES for b in branches))
     zones = set(session.scalars(select(CellFeatures.h3).where(near)))
     assigned = select(ZoneAssignment.h3).where(
-        ZoneAssignment.active, ZoneAssignment.branch.in_(branches),
+        ZoneAssignment.active,
+        ZoneAssignment.branch.in_(branches),
         ZoneAssignment.starts_on <= datetime.now(LIMA).date(),
         ZoneAssignment.ends_on >= datetime.now(LIMA).date(),
     )

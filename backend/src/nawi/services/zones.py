@@ -90,6 +90,11 @@ def _matches(record: ZoneRecord, filters: ZoneFilters) -> bool:
 
 # A non-profitable zone is drawn as an inclusion candidate when it has at least this gap and
 # a branch within these minutes; smaller or farther ones stay hidden (see unprofitable_reason).
+# What a leader and their advisors work with: zones with a reliable estimate (certainty) close
+# to their tienda. The zonal head sees every reliable zone of the sede.
+RELIABLE_CERTAINTY = 0.65
+SCOPE_MINUTES = 15
+
 INCLUSION_MIN_GAP = 500
 INCLUSION_MAX_MINUTES = 30
 

@@ -185,6 +185,7 @@ class PlanItem(BaseModel):
     gap: int
     visits: int  # advisor-visits assigned this week
     days: list[int]  # 1 = Monday … 5 = Friday
+    assigned_to: str | None = None  # who the leader handed the zone to, if anyone
 
 
 class CapturePlan(BaseModel):

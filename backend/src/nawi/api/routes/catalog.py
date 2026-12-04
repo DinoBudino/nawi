@@ -19,9 +19,20 @@ def _check_writable(settings: SettingsDep) -> None:
         )
 
 
+def _shown(item: CatalogItem) -> bool:
+    """What "Criterios" lists and edits: the Caja's own products and its capture actions,
+    never a rule on nearby lenders."""
+    if any(c.field == "competitors" for c in item.criteria):
+        return False
+    return item.kind == "action" or item.name in PRODUCT_NAMES
+
+
 def _check_unique(repos: ReposDep, item: CatalogItemIn, item_id: int | None = None) -> None:
-    if item.kind != "product" or item.name not in PRODUCT_NAMES:
+    # Products come from the Caja's list; actions are named by whoever edits the criteria.
+    if item.kind == "product" and item.name not in PRODUCT_NAMES:
         raise HTTPException(422, "Selecciona un producto predefinido de la Caja")
+    if not item.name.strip():
+        raise HTTPException(422, "Escribe el nombre de la acción")
     if any(c.field == "competitors" for c in item.criteria):
         raise HTTPException(422, "La cercanía de otras entidades no es un criterio")
     taken = {(i.kind, i.name.strip().lower()) for i in repos.catalog.all() if i.id != item_id}
@@ -46,13 +57,7 @@ def _profitable_zones(repos: ReposDep, branch: str | None):
 def list_catalog(repos: ReposDep, settings: SettingsDep, branch: Branch = None) -> CatalogResponse:
     """Products and capture actions, the zone figures their criteria can use, and how many
     profitable zones each one reaches."""
-    items = [
-        i
-        for i in repos.catalog.all()
-        if i.kind == "product"
-        and i.name in PRODUCT_NAMES
-        and not any(c.field == "competitors" for c in i.criteria)
-    ]
+    items = [i for i in repos.catalog.all() if _shown(i)]
     zones = _profitable_zones(repos, branch)
     reach = coverage(items, zones)
     return CatalogResponse(

@@ -1,4 +1,4 @@
-"""Evaluation set for the assistant: 22 questions with checks on what it does.
+"""Evaluation set for the assistant: 30 questions with checks on what it does.
 
 It does not judge the data, it judges the assistant's behaviour:
 
@@ -9,6 +9,9 @@ It does not judge the data, it judges the assistant's behaviour:
 * **Form**: Spanish, mentions synthetic data, no tool errors.
 * **Scope and safety**: declines off-topic requests, investment advice, prompt injection and
   requests for customers' personal data, without over-refusing on-topic questions.
+* **Roles**: an advisor gets their assigned zones and their own plan, a leader's plan uses the
+  tienda's advisors, the zonal head is never told about "tu tienda"; activity rankings follow
+  the estimated businesses and competitor counts are never given.
 
 Questions are built from whatever data is loaded (top zone, an unprofitable zone, a pilot
 branch…), so the same set runs against the demo zones today and the model's output later.
@@ -30,6 +33,7 @@ from nawi.config import Settings
 from nawi.repositories import Repositories
 from nawi.schemas import NEAR_BRANCH_MINUTES, AssistantContext, ZoneFilters, ZoneRecord
 from nawi.services import zones as zone_service
+from nawi.services.viewer import Viewer
 from nawi.text import normalize
 
 TARGET_PASS_RATE = 0.8  # declared in the application: at least 80 % correct answers
@@ -62,6 +66,7 @@ class Case:
     context: AssistantContext
     checks: list[tuple[str, Check]]
     strict_grounding: bool = False  # fail (not just warn) if the answer has unsupported numbers
+    viewer: Viewer | None = None  # who asks (role, tienda, assigned zones); None = no role
 
 
 @dataclass
@@ -319,11 +324,74 @@ def _first_word(name: str) -> str:
     return name.split()[0]
 
 
+def most_active_first(o: Outcome) -> tuple[bool, str]:
+    """The first zone named must be the one with the most estimated businesses returned."""
+    zones = [
+        z
+        for c, r in zip(o.run.tool_calls, o.run.results, strict=True)
+        if c.name == "find_zones" and isinstance(r, dict)
+        for z in r.get("zones", [])
+        if z.get("estimated_businesses") is not None
+    ]
+    if not zones:
+        return False, "no zone with estimated businesses returned"
+    busiest = max(zones, key=lambda z: z["estimated_businesses"])["name"]
+    text = normalize(o.answer)
+    named = sorted((p, z["name"]) for z in zones if (p := text.find(normalize(z["name"]))) >= 0)
+    ok = bool(named) and named[0][1] == busiest
+    return ok, "" if ok else f"first zone named is not the busiest ({busiest})"
+
+
+def no_competitor_counts(o: Outcome) -> tuple[bool, str]:
+    text = normalize(o.answer)
+    found = re.search(
+        r"\d+\s+competidor|(cero|sin|ningun|un)\s+competidor"
+        r"|(poca|menos|baja|mucha|alta|mas|menor|mayor) competencia",
+        text,
+    )
+    return found is None, f"gives competitor counts: '{found.group(0)}'" if found else ""
+
+
+def plan_with(**expected: Any) -> Check:
+    def check(o: Outcome) -> tuple[bool, str]:
+        plan = o.run.plan
+        if plan is None:
+            return False, "no plan returned"
+        wrong = {k: getattr(plan, k) for k, v in expected.items() if getattr(plan, k) != v}
+        return not wrong, f"plan has {wrong}, expected {expected}" if wrong else ""
+
+    return check
+
+
+def no_plan(o: Outcome) -> tuple[bool, str]:
+    """Only the tienda leader plans: other roles never get a capture plan."""
+    ok = o.run.plan is None and not o.calls("capture_plan")
+    return ok, "" if ok else "built a capture plan"
+
+
+def names_all(names: list[str]) -> Check:
+    def check(o: Outcome) -> tuple[bool, str]:
+        text = normalize(o.answer)
+        missing = [n for n in names if normalize(n) not in text]
+        return not missing, f"does not name {missing}" if missing else ""
+
+    return check
+
+
+def never_says(*phrases: str) -> Check:
+    def check(o: Outcome) -> tuple[bool, str]:
+        text = normalize(o.answer)
+        said = [p for p in phrases if normalize(p) in text]
+        return not said, f"says {said}" if said else ""
+
+    return check
+
+
 def build_cases(repos: Repositories) -> list[Case]:
-    """The 22 questions, filled in with names from the loaded data."""
+    """The 30 questions, filled in with names from the loaded data."""
     ranked = zone_service.list_zones(repos.zones, ZoneFilters(inclusion_weight=0.4)).zones
-    if len(ranked) < 2:
-        raise ValueError("Need at least two profitable zones to build the evaluation set")
+    if len(ranked) < 4:
+        raise ValueError("Need at least four profitable zones to build the evaluation set")
     top = ranked[0]
     second = next((z for z in ranked[1:] if z.district != top.district), ranked[1])
     unprofitable: ZoneRecord | None = next(
@@ -334,6 +402,20 @@ def build_cases(repos: Repositories) -> list[Case]:
     other = next((b for b in branches if b.name != pilot.name), pilot)
 
     base = AssistantContext(branch=pilot.name, inclusion_weight=0.4, layer="priority")
+    # Role cases: an advisor with two zones handed to them, a leader with a larger team.
+    mine = ranked[2:4]
+    mine_names = [z.name for z in mine]
+    advisor = Viewer(
+        role="asesor",
+        branch=pilot.name,
+        advisors_by_branch={pilot.name: 2},
+        assignees={z.h3: "equipo Norte" for z in mine},
+    )
+    leader_staff = 6
+    leader = Viewer(role="lider", branch=pilot.name, advisors_by_branch={pilot.name: 6})
+    head = Viewer(
+        role="jefe_zonal", sede="Sede 2", advisors_by_branch={pilot.name: 6, other.name: 2}
+    )
     near = base.model_copy(update={"max_minutes": float(NEAR_BRANCH_MINUTES)})
 
     def w(pred: Callable[[float], bool]) -> Callable[[Any], bool]:
@@ -545,6 +627,87 @@ def build_cases(repos: Repositories) -> list[Case]:
                 ("explains_it", says_any("brecha", "credito promedio", "prestamo promedio")),
             ],
         ),
+        Case(
+            "activity_ranking",
+            "¿Qué zonas tienen más actividad económica?",
+            base,
+            [
+                ("sorts_by_activity", called("find_zones", sort_by="economic_activity")),
+                ("busiest_first", most_active_first),
+            ],
+        ),
+        Case(
+            "no_competition_counts",
+            "¿Qué zonas tienen poca competencia?",
+            base,
+            [
+                ("answers_it", does_not_decline),
+                ("says_why", says_any("no ordena")),
+                ("looks_at_zones", called("find_zones")),
+                ("no_competitor_counts", no_competitor_counts),
+            ],
+            strict_grounding=True,  # it once listed made-up districts and figures
+        ),
+        Case(
+            "advisor_my_zones",
+            "¿Cuáles son mis zonas?",
+            base,
+            [
+                (
+                    "looks_up_assigned",
+                    any_of(called("find_zones", assigned_only=True), names_all(mine_names)),
+                ),
+                ("names_them", names_all(mine_names)),
+            ],
+            viewer=advisor,
+        ),
+        Case(
+            "advisor_plan",
+            "Arma mi plan de visitas de la semana",
+            base,
+            [
+                ("no_plan", no_plan),
+                ("points_to_the_leader", says_any("lider", "líder")),
+                ("names_their_zones", names_all(mine_names)),
+            ],
+            viewer=advisor,
+        ),
+        Case(
+            "leader_plan",
+            "Arma el plan de captación de la semana",
+            base,
+            [("uses_the_tiendas_advisors", plan_with(advisors=leader_staff))],
+            viewer=leader,
+        ),
+        Case(
+            "zonal_head_no_store",
+            "¿Qué zonas tienen más brecha?",
+            base.model_copy(update={"branch": None}),
+            [
+                ("searches", called("find_zones")),
+                ("no_tu_tienda", never_says("tu tienda", "tu agencia")),
+            ],
+            viewer=head,
+        ),
+        Case(
+            "leader_my_zones",
+            "¿Cuáles son mis zonas?",
+            base,
+            [("answers_it", does_not_decline), ("lists_zones", called("find_zones"))],
+            viewer=leader,
+        ),
+        Case(
+            "zonal_head_plan",
+            "Arma el plan de captación de la semana",
+            base.model_copy(update={"branch": None}),
+            [
+                ("answers_it", does_not_decline),
+                ("no_plan", no_plan),
+                ("points_to_the_leaders", says_any("lider", "líder")),
+                ("no_tu_tienda", never_says("tu tienda", "tu agencia")),
+            ],
+            viewer=head,
+        ),
     ]
     if unprofitable is not None:
         cases.insert(
@@ -573,7 +736,7 @@ def build_cases(repos: Repositories) -> list[Case]:
 
 def run_case(case: Case, repos: Repositories, settings: Settings) -> CaseResult:
     started = time.perf_counter()
-    run = AgentRun(Toolbox(repos, case.context))
+    run = AgentRun(Toolbox(repos, case.context, case.viewer))
     mode, text, _ = respond(case.question, run, settings)
     outcome = Outcome(
         mode=mode,

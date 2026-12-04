@@ -89,6 +89,10 @@ def load_cells(engine: Engine) -> pd.DataFrame:
                f.population::float AS population,
                coalesce(p.served, 0) AS served, coalesce(p.gap, 0)::float AS gap,
                coalesce(p.is_profitable, false) AS is_profitable,
+               CASE WHEN coalesce(p.potential_p50, 0) > 0
+                    THEN greatest(0, least(1, 1 - (p.potential_p90 - p.potential_p10)
+                                                   / p.potential_p50))::float
+                    ELSE 0 END AS certainty,
                f.extra->>'nearest_branch' AS nearest_branch,
                (f.extra->'minutes_by_branch'->>:pilot)::float AS pilot_minutes,
                f.extra->'minutes_by_branch' AS minutes_by_branch

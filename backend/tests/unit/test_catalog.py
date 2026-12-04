@@ -3,7 +3,12 @@
 from nawi.demo.synthetic import zone_records
 from nawi.repositories.demo import DemoZoneRepository
 from nawi.schemas import CatalogItemIn, Criterion, ZoneExtras
-from nawi.services.catalog import DEFAULT_CATALOG, recommend
+from nawi.services.catalog import (
+    DEFAULT_CATALOG,
+    DEFAULT_PRODUCTS,
+    PRODUCT_NAMES,
+    recommend,
+)
 from nawi.services.zones import get_zone
 
 repo = DemoZoneRepository()
@@ -63,17 +68,25 @@ def test_zone_card_uses_the_given_catalogue():
     assert detail.capture_actions == []
     default = get_zone(repo, h3, 0.4)
     assert default is not None and default.suggested_products
-    assert len(DEFAULT_CATALOG) == 10
+    assert len(DEFAULT_CATALOG) == 8
+    # Only the Caja's own products, and no criterion on nearby lenders.
+    products = [i.name for i in DEFAULT_CATALOG if i.kind == "product"]
+    assert products and set(products) <= PRODUCT_NAMES
+    assert not any(c.field == "competitors" for i in DEFAULT_CATALOG for c in i.criteria)
 
 
 def test_catalog_api_creates_updates_and_deletes(client):
     listed = client.get("/api/catalog").json()
-    assert listed["persistent"] is False and listed["items"] == []
+    assert listed["persistent"] is False
+    products = {i["name"] for i in listed["items"] if i["kind"] == "product"}
+    assert products == set(DEFAULT_PRODUCTS)
+    actions = [i for i in listed["items"] if i["kind"] == "action"]
+    assert actions and not any(c["field"] == "competitors" for a in actions for c in a["criteria"])
     assert {f["field"] for f in listed["fields"]} >= {"businesses", "inclusion"}
 
     body = {
         "kind": "product",
-        "name": "Empodérate Mujer",
+        "name": "Facilito",
         "criteria": [{"field": "population", "op": ">=", "value": 1}],
         "priority": 95,
     }
@@ -84,13 +97,13 @@ def test_catalog_api_creates_updates_and_deletes(client):
 
     h3 = client.get("/api/zones").json()["zones"][0]["h3"]
     zone = client.get(f"/api/zones/{h3}").json()["zone"]
-    assert zone["suggested_products"][0] == "Empodérate Mujer"
-    assert "habitantes" in zone["product_reasons"]["Empodérate Mujer"]
+    assert zone["suggested_products"][0] == "Facilito"
+    assert "habitantes" in zone["product_reasons"]["Facilito"]
 
     updated = client.put(f"/api/catalog/{item_id}", json=body | {"active": False})
     assert updated.status_code == 200
     zone = client.get(f"/api/zones/{h3}").json()["zone"]
-    assert "Empodérate Mujer" not in zone["suggested_products"]
+    assert "Facilito" not in zone["suggested_products"]
 
     assert client.delete(f"/api/catalog/{item_id}").status_code == 204
     assert client.delete(f"/api/catalog/{item_id}").status_code == 404
@@ -130,3 +143,26 @@ def test_catalog_reports_coverage_and_previews(client):
     assert preview["applies"] == preview["shown"] == preview["total"]
     none = body | {"criteria": [{"field": "population", "op": ">=", "value": 10**9}]}
     assert client.post("/api/catalog/preview", json=none).json()["applies"] == 0
+
+
+def test_the_caja_defines_its_capture_actions(client):
+    """Actions have free names (the Caja writes them); products must be the Caja's."""
+    action = {
+        "kind": "action",
+        "name": "Feria de crédito en el mercado",
+        "criteria": [{"field": "businesses", "op": ">=", "value": 1}],
+        "priority": 99,
+    }
+    created = client.post("/api/catalog", json=action)
+    assert created.status_code == 201
+    item_id = created.json()["id"]
+    h3 = client.get("/api/zones").json()["zones"][0]["h3"]
+    zone = client.get(f"/api/zones/{h3}").json()["zone"]
+    assert zone["capture_actions"][0] == "Feria de crédito en el mercado"
+
+    renamed = client.put(f"/api/catalog/{item_id}", json=action | {"name": "Feria vecinal"})
+    assert renamed.status_code == 200 and renamed.json()["name"] == "Feria vecinal"
+    assert client.post("/api/catalog", json=action | {"name": "  "}).status_code == 422
+    nearby = action | {"criteria": [{"field": "competitors", "op": ">=", "value": 1}]}
+    assert client.post("/api/catalog", json=nearby).status_code == 422
+    assert client.delete(f"/api/catalog/{item_id}").status_code == 204

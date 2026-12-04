@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from nawi.geo.branches import PILOT_BRANCH, SEDE_2
+from nawi.services.zones import RELIABLE_CERTAINTY, SCOPE_MINUTES
 from nawi.synthetic.names import full_name, phone, unique_digits
 from nawi.synthetic.products import BUSINESS, PERSONAL, PRODUCTS
 
@@ -301,9 +302,14 @@ def generate(
     assignments: list[dict] = []
     taken_zones: set[str] = set()
     for branch, team in by_branch.items():
+        # Only zones the leader and the advisor can see on their map (same rule as the API).
         minutes = cells["minutes_by_branch"].map(lambda m, b=branch: (m or {}).get(b, 999))
+        reliable = cells["certainty"] >= RELIABLE_CERTAINTY if "certainty" in cells else True
         candidates = cells[
-            (minutes <= ASSIGN_MINUTES) & cells["is_profitable"] & ~cells["h3"].isin(taken_zones)
+            (minutes <= SCOPE_MINUTES)
+            & reliable
+            & cells["is_profitable"]
+            & ~cells["h3"].isin(taken_zones)
         ]
         top = candidates.sort_values("gap", ascending=False).head(2 + len(team))
         taken_zones.update(top["h3"])

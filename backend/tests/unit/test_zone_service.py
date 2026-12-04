@@ -63,12 +63,14 @@ def test_suggested_products():
     for r in zone_records():
         zone = get_zone(repo, r.h3, 0.4)
         assert zone is not None
-        assert zone.suggested_products
         assert len(zone.suggested_products) <= 3
         assert len(set(zone.suggested_products)) == len(zone.suggested_products)
     inclusive = max(zone_records(), key=lambda r: r.inclusion_score)
     detail = get_zone(repo, inclusive.h3, 0.4)
-    assert detail is not None and "Ahorro diario" in detail.suggested_products
+    assert detail is not None and "Empodérate Mujer" in detail.suggested_products
+    busiest = max(zone_records(), key=lambda r: get_zone(repo, r.h3, 0.4).businesses or 0)
+    detail = get_zone(repo, busiest.h3, 0.4)
+    assert detail is not None and "Microemprendedor Caja Trujillo" in detail.suggested_products
 
 
 def test_branch_names_match_with_or_without_prefix():

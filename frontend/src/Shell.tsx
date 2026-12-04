@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { type Role } from './api'
+import { api, type Role } from './api'
 import App from './App'
 import { TopBar, type NavItem } from './components/TopBar'
 import { useSession } from './session'
@@ -53,6 +53,17 @@ export function Shell({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: (
 
   const [assignVersion, setAssignVersion] = useState(0)
 
+  // "Mis zonas": an advisor's map shows only the zones their leader handed them (directly or
+  // through their team), the same zones the assistant talks about.
+  const [myZones, setMyZones] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    if (user.role !== 'asesor') return
+    api
+      .assignments()
+      .then((r) => setMyZones(new Set(r.assignments.map((a) => a.h3))))
+      .catch(() => setMyZones(new Set()))
+  }, [user.role, assignVersion])
+
   // A branch leader assigns from the zone card on the map.
   const [assigning, setAssigning] = useState<string | null>(null)
   const zoneAction = useMemo(
@@ -78,6 +89,8 @@ export function Shell({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: (
           nav={nav}
           view={view}
           onNavigate={navigate}
+          onlyZones={view === 'zonas' ? (myZones ?? new Set()) : null}
+          defaultDistance={view === 'zonas' ? null : undefined}
           zoneAction={zoneAction}
         />
         {modal}
