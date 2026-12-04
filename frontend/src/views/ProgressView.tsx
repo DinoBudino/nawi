@@ -1,19 +1,61 @@
-import { useEffect, useState } from 'react'
-import { api, type Activity, type DailyPoint, type Progress, type ProgressResponse } from '../api'
-import { useSession } from '../session'
-import { CHANNEL_LABELS, formatDateTime, formatPct, formatSoles, RESULT_LABELS } from './labels'
-import { Stat } from './PortfolioView'
+import { useEffect, useMemo, useState } from 'react'
+import { api, type Activity, type ActivityResult, type Channel, type Progress, type ProgressResponse } from '../api'
+import { Combobox } from '../components/filters/Combobox'
+import { Popover } from '../components/filters/Popover'
+import { CalendarIcon, ChevronIcon, FilterIcon, PhoneIcon, ResetIcon } from '../components/icons'
+import { initials, useSession } from '../session'
+import { CHANNEL_LABELS, formatDate, formatDateTime, formatPct, formatSoles, RESULT_CLASS, RESULT_LABELS } from './labels'
+
+const PAGE_SIZE = 15
+const RESULTS = Object.keys(RESULT_LABELS) as ActivityResult[]
+const CHANNELS = Object.keys(CHANNEL_LABELS) as Channel[]
+const PRESETS = [
+  { label: 'Hoy', days: 0 },
+  { label: 'Últimos 7 días', days: 6 },
+  { label: 'Últimos 14 días', days: 13 },
+]
+
+/** yyyy-mm-dd in the browser's own time zone, the format `<input type="date">` uses. */
+const isoDay = (d: Date) => d.toLocaleDateString('sv-SE')
 
 /** Advisor: own progress. Leader: per advisor and team. Zonal head: per branch. */
 export function ProgressView() {
   const { user } = useSession()
   const [data, setData] = useState<ProgressResponse | null>(null)
   const [recent, setRecent] = useState<Activity[]>([])
+  const [result, setResult] = useState<ActivityResult | ''>('')
+  const [channel, setChannel] = useState<Channel | ''>('')
+  const [from_, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [page, setPage] = useState(1)
+  const [newestFirst, setNewestFirst] = useState(true)
 
   useEffect(() => {
     api.progress().then(setData)
-    api.activities(15).then(setRecent)
+    api.activities(200).then(setRecent)
   }, [])
+
+  const filtered = useMemo(() => {
+    const rows = recent.filter((a) => {
+      const day = isoDay(new Date(a.at))
+      return (!result || a.result === result) && (!channel || a.channel === channel) && (!from_ || day >= from_) && (!to || day <= to)
+    })
+    const sign = newestFirst ? -1 : 1
+    return [...rows].sort((a, b) => sign * (Date.parse(a.at) - Date.parse(b.at)) || sign * (a.id - b.id))
+  }, [recent, result, channel, from_, to, newestFirst])
+  const active = Number(result !== '') + Number(channel !== '') + Number(from_ !== '' || to !== '')
+  const reset = () => {
+    setResult('')
+    setChannel('')
+    setFrom('')
+    setTo('')
+    setPage(1)
+  }
+  const dateLabel =
+    from_ || to ? `${from_ ? formatDate(from_) : '…'} – ${to ? formatDate(to) : '…'}` : 'Fecha'
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const current = Math.min(page, pages)
+  const from = (current - 1) * PAGE_SIZE
 
   if (!data) return <p className="small page-loading">Cargando avance…</p>
   const t = data.total
@@ -28,15 +70,36 @@ export function ProgressView() {
           <h1>{title}</h1>
           <p className="small">Gestiones y desembolsos frente a la meta. Incluye un historial sintético de dos semanas.</p>
         </div>
-        <div className="stat-row">
-          <Stat label="Avance" value={formatPct(t.pct)} />
-          <Stat label="Gestiones" value={`${t.contacts} / ${t.target_contacts}`} />
-          <Stat label="Desembolsos" value={`${t.disbursements} / ${t.target_disbursements}`} />
-          <Stat label="Monto desembolsado" value={formatSoles(t.disbursed_amount)} />
-        </div>
       </section>
 
       <section className="card panel">
+        <div className="person-card">
+          <span className="avatar big">{initials(user.full_name)}</span>
+          <div>
+            <b>{user.full_name}</b>
+            <small>
+              {user.role_label} · {user.branch ?? user.sede}
+            </small>
+          </div>
+        </div>
+        <div className="person-facts">
+          <div>
+            <small>Avance</small>
+            <b>{formatPct(t.pct)}</b>
+          </div>
+          <div>
+            <small>Efectivas</small>
+            <b>{t.effective}</b>
+          </div>
+          <div>
+            <small>Solicitudes</small>
+            <b>{t.applications}</b>
+          </div>
+          <div>
+            <small>Desembolsos</small>
+            <b>{t.disbursements}</b>
+          </div>
+        </div>
         <span className="sec">Avance hacia la meta</span>
         <Goal label="Gestiones" value={t.contacts} target={t.target_contacts} />
         <Goal label="Créditos desembolsados" value={t.disbursements} target={t.target_disbursements} />
@@ -44,28 +107,161 @@ export function ProgressView() {
         {t.portfolio_clients > 0 && (
           <Goal label="Clientes de la cartera gestionados" value={t.portfolio_reached} target={t.portfolio_clients} />
         )}
-        <span className="sec">Desembolsos acumulados</span>
-        <Cumulative points={data.daily} target={t.target_amount} />
       </section>
 
       <section className="card panel table-panel">
-        {user.role === 'jefe_zonal' && <ProgressTable title="Por tienda" rows={data.branches} />}
-        {user.role !== 'asesor' && data.teams.length > 0 && <ProgressTable title="Por equipo" rows={data.teams} />}
-        {user.role !== 'jefe_zonal' && <ProgressTable title={user.role === 'asesor' ? 'Detalle' : 'Por asesor'} rows={data.advisors} />}
+        {user.role === 'jefe_zonal' && <ProgressTable title="Por tienda" first="Tienda" rows={data.branches} />}
+        {user.role !== 'asesor' && data.teams.length > 0 && <ProgressTable title="Por equipo" first="Equipo" rows={data.teams} />}
+        {user.role === 'lider' && <ProgressTable title="Por asesor" first="Asesor" rows={data.advisors} />}
         <span className="sec">Últimas gestiones</span>
-        <ul className="history">
-          {recent.map((a) => (
-            <li key={a.id}>
-              <span className="mono small">{formatDateTime(a.at)}</span>
-              <b>{RESULT_LABELS[a.result]}</b>
-              <span className="small">
-                {a.person_name} · {CHANNEL_LABELS[a.channel]}
-                {user.role !== 'asesor' ? ` · ${a.advisor_name}` : ''}
-                {a.amount ? ` · ${formatSoles(a.amount)}` : ''}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className="filterbar inline in-panel" aria-label="Filtros de gestiones">
+          <div className="fb-row">
+            <span className="fb-title">Filtros:</span>
+            <Combobox
+              icon={<FilterIcon size={16} />}
+              label="Estado"
+              heading="Estado"
+              value={result}
+              onChange={(v) => {
+                setResult(v as ActivityResult | '')
+                setPage(1)
+              }}
+              options={[
+                { value: '', label: 'Todos los estados' },
+                ...RESULTS.map((r) => ({ value: r, label: RESULT_LABELS[r] })),
+              ]}
+            />
+            <Combobox
+              icon={<PhoneIcon size={16} />}
+              label="Canal"
+              heading="Canal"
+              value={channel}
+              onChange={(v) => {
+                setChannel(v as Channel | '')
+                setPage(1)
+              }}
+              options={[{ value: '', label: 'Todos los canales' }, ...CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))]}
+            />
+            <Popover icon={<CalendarIcon size={16} />} label={dateLabel} width={320} title="Fecha de la gestión">
+              <section className="pop-section">
+                <span className="sec">Fecha de la gestión</span>
+                <div className="chips travel">
+                  <button
+                    className={`chip ${!from_ && !to ? 'on' : ''}`}
+                    onClick={() => {
+                      setFrom('')
+                      setTo('')
+                      setPage(1)
+                    }}
+                  >
+                    Todas
+                  </button>
+                  {PRESETS.map((pr) => {
+                    const start = new Date()
+                    start.setDate(start.getDate() - pr.days)
+                    const on = from_ === isoDay(start) && to === isoDay(new Date())
+                    return (
+                      <button
+                        key={pr.label}
+                        className={`chip ${on ? 'on' : ''}`}
+                        onClick={() => {
+                          setFrom(isoDay(start))
+                          setTo(isoDay(new Date()))
+                          setPage(1)
+                        }}
+                      >
+                        {pr.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="range-pair">
+                  <label className="travel-num">
+                    Desde
+                    <input
+                      type="date"
+                      value={from_}
+                      max={to || undefined}
+                      onChange={(e) => {
+                        setFrom(e.target.value)
+                        setPage(1)
+                      }}
+                    />
+                  </label>
+                  <label className="travel-num">
+                    Hasta
+                    <input
+                      type="date"
+                      value={to}
+                      min={from_ || undefined}
+                      onChange={(e) => {
+                        setTo(e.target.value)
+                        setPage(1)
+                      }}
+                    />
+                  </label>
+                </div>
+              </section>
+            </Popover>
+            {active > 0 && (
+              <button className="btn ghost tool" onClick={reset}>
+                <ResetIcon size={14} /> Restablecer · {active}
+              </button>
+            )}
+            <span className="small fb-count">
+              {filtered.length} {filtered.length === 1 ? 'gestión' : 'gestiones'}
+            </span>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table className="ztable">
+            <thead>
+              <tr>
+                <th aria-sort={newestFirst ? 'descending' : 'ascending'}>
+                  <button
+                    className="th-sort"
+                    title={newestFirst ? 'Más recientes primero · clic para invertir' : 'Más antiguas primero · clic para invertir'}
+                    onClick={() => {
+                      setNewestFirst((v) => !v)
+                      setPage(1)
+                    }}
+                  >
+                    <span className="th">
+                      Fecha <span className="arrow">{newestFirst ? '↓' : '↑'}</span>
+                    </span>
+                  </button>
+                </th>
+                {['Estado', 'Persona', 'Canal', ...(user.role !== 'asesor' ? ['Asesor'] : []), 'Monto'].map((h) => (
+                  <th key={h} className={h === 'Monto' ? 'n' : undefined}>
+                    <span className="th">{h}</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.slice(from, from + PAGE_SIZE).map((a) => (
+                <tr key={a.id} className="static">
+                  <td className="mono">{formatDateTime(a.at)}</td>
+                  <td>
+                    <span className={`level ${RESULT_CLASS[a.result]}`}>{RESULT_LABELS[a.result]}</span>
+                  </td>
+                  <td>{a.person_name}</td>
+                  <td>{CHANNEL_LABELS[a.channel]}</td>
+                  {user.role !== 'asesor' && <td>{a.advisor_name}</td>}
+                  <td className="n">{a.amount ? formatSoles(a.amount) : '—'}</td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr className="static">
+                  <td colSpan={user.role !== 'asesor' ? 6 : 5} className="small">
+                    Sin gestiones con estos filtros.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {pages > 1 && <Pager page={current} pages={pages} from={from} size={PAGE_SIZE} total={filtered.length} onPage={setPage} />}
       </section>
     </div>
   )
@@ -88,7 +284,7 @@ function Goal({ label, value, target, money }: { label: string; value: number; t
   )
 }
 
-function ProgressTable({ title, rows }: { title: string; rows: Progress[] }) {
+function ProgressTable({ title, first, rows }: { title: string; first: string; rows: Progress[] }) {
   return (
     <>
       <span className="sec">{title}</span>
@@ -96,7 +292,7 @@ function ProgressTable({ title, rows }: { title: string; rows: Progress[] }) {
         <table className="ztable">
           <thead>
             <tr>
-              {['', 'Avance', 'Gestiones', 'Efectivas', 'Solicitudes', 'Desembolsos', 'Monto'].map((h, i) => (
+              {[first, 'Avance', 'Gestiones', 'Efectivas', 'Solicitudes', 'Desembolsos', 'Monto'].map((h, i) => (
                 <th key={i} className={i ? 'n' : undefined}>
                   <span className="th">{h}</span>
                 </th>
@@ -138,33 +334,36 @@ function ProgressTable({ title, rows }: { title: string; rows: Progress[] }) {
   )
 }
 
-/** Cumulative disbursed amount per day, against the monthly target. */
-function Cumulative({ points, target }: { points: DailyPoint[]; target: number }) {
-  if (!points.length) return <p className="small">Sin gestiones en el periodo.</p>
-  const w = 520
-  const h = 150
-  const cum = points.reduce<number[]>((acc, p) => [...acc, (acc.at(-1) ?? 0) + p.disbursed_amount], [])
-  const sum = cum.at(-1) ?? 0
-  const top = Math.max(target, sum) || 1
-  const x = (i: number) => (points.length === 1 ? w / 2 : (i / (points.length - 1)) * (w - 20) + 10)
-  const y = (v: number) => h - 18 - (v / top) * (h - 30)
-  const line = cum.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+/** Page numbers with previous / next, and which rows are on screen. */
+function Pager(props: { page: number; pages: number; from: number; size: number; total: number; onPage: (n: number) => void }) {
+  const { page, pages, onPage } = props
+  // First, last and the pages around the current one; gaps become an ellipsis.
+  const numbers = [...new Set([1, page - 1, page, page + 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b)
   return (
-    <svg className="cum-chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Desembolsado acumulado: ${formatSoles(sum)}`}>
-      <line x1={10} x2={w - 10} y1={y(target)} y2={y(target)} className="target" />
-      <text x={w - 10} y={y(target) - 4} textAnchor="end" className="lbl">
-        meta {formatSoles(target)}
-      </text>
-      <path d={line} className="cum" />
-      {cum.map((v, i) => (
-        <circle key={i} cx={x(i)} cy={y(v)} r={2.5} className="dot" />
-      ))}
-      <text x={10} y={h - 4} className="lbl">
-        {points[0].day.slice(5)}
-      </text>
-      <text x={w - 10} y={h - 4} textAnchor="end" className="lbl">
-        {points[points.length - 1].day.slice(5)} · {formatSoles(sum)}
-      </text>
-    </svg>
+    <nav className="pager" aria-label="Paginación">
+      <span className="small">
+        {props.from + 1}–{Math.min(props.from + props.size, props.total)} de {props.total}
+      </span>
+      <div className="pager-nav">
+        <button className="pager-btn" disabled={page === 1} onClick={() => onPage(page - 1)} aria-label="Página anterior">
+          <span className="flip-left">
+            <ChevronIcon size={14} />
+          </span>
+        </button>
+        {numbers.map((n, i) => (
+          <span key={n} className="pager-item">
+            {i > 0 && n - numbers[i - 1] > 1 && <span className="pager-gap">…</span>}
+            <button className={`pager-btn ${n === page ? 'on' : ''}`} aria-current={n === page ? 'page' : undefined} onClick={() => onPage(n)}>
+              {n}
+            </button>
+          </span>
+        ))}
+        <button className="pager-btn" disabled={page === pages} onClick={() => onPage(page + 1)} aria-label="Página siguiente">
+          <span className="flip-right">
+            <ChevronIcon size={14} />
+          </span>
+        </button>
+      </div>
+    </nav>
   )
 }

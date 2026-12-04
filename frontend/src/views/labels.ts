@@ -22,6 +22,15 @@ export const RESULT_LABELS: Record<ActivityResult, string> = {
   desembolsado: 'Desembolsado',
   rechazado: 'Rechazado',
 }
+/** Traffic light: green moves the sale forward, amber is first contact, red is a miss. */
+export const RESULT_CLASS: Record<ActivityResult, string> = {
+  desembolsado: 'alta',
+  solicitud: 'alta',
+  interesado: 'alta',
+  contactado: 'media',
+  no_contesta: 'baja',
+  rechazado: 'baja',
+}
 export const CHANNEL_LABELS: Record<Channel, string> = { visita: 'Visita', llamada: 'Llamada', whatsapp: 'WhatsApp' }
 export const RATING_CLASS: Record<string, string> = {
   Normal: 'alta',

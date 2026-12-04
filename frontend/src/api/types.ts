@@ -363,6 +363,7 @@ export type Business = {
   ruc: string
   name: string
   owner_name: string | null
+  owner_source: 'sunat' | 'campo' | null
   is_natural_person: boolean
   address: string
   district: string | null
@@ -376,4 +377,30 @@ export type BusinessesResponse = {
   total: number
   by_level: Partial<Record<GeocodeLevel, number>>
   businesses: Business[]
+  field: FieldBusiness[]
+}
+
+/** A business an advisor found in the field: informal (no RUC) or a formal one's owner. */
+export type FieldBusiness = {
+  id: number
+  name: string
+  ruc: string | null
+  is_formal: boolean
+  owner_name: string | null
+  activity: string | null
+  notes: string | null
+  advisor_name: string
+  at: string
+  lat: number | null
+  lng: number | null
+}
+
+export type FieldBusinessIn = {
+  name: string
+  ruc?: string | null
+  owner_name?: string | null
+  activity?: string | null
+  notes?: string | null
+  lat?: number | null
+  lng?: number | null
 }

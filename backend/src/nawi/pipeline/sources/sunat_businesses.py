@@ -17,7 +17,16 @@ from pathlib import Path
 
 import pandas as pd
 
-from nawi.geocode.addresses import build_index, infer_zones, locate, street_key, zone_key
+from nawi.geocode.addresses import (
+    add_manual_zones,
+    build_index,
+    infer_zones,
+    infer_zones_from_landmarks,
+    landmark_points,
+    locate,
+    street_key,
+    zone_key,
+)
 from nawi.pipeline.base import PipelineContext, Source, StepResult
 from nawi.pipeline.sources.sunat import ZIP_NAME
 
@@ -28,6 +37,15 @@ OUTPUT = "sunat_businesses_trujillo.parquet"
 REPORT = "sunat_businesses_coverage.json"
 DISTRICTS_FILE = "districts/undp_ide_2024.geojson"
 OSM_FILES = ("osm/streets.json", "osm/areas.json", "osm/businesses.json")
+LANDMARKS_FILE = "osm/landmarks.json"
+# Named schools, markets, parks… (Overpass, same date as the other OSM files):
+LANDMARKS_QUERY = (
+    '(nwr["amenity"~"^(school|kindergarten|marketplace|place_of_worship|community_centre|'
+    'police|clinic|doctors|hospital|bus_station|townhall|social_facility|library|college)$"]'
+    '["name"]{bbox};nwr["leisure"~"^(park|pitch|sports_centre|stadium|playground)$"]["name"]'
+    '{bbox};nwr["landuse"]["name"]{bbox};nwr["place"]["name"]{bbox};);'
+)
+MANUAL_ZONES = Path(__file__).resolve().parents[2] / "geocode" / "urbanizaciones_manual.csv"
 EMPTY = {"", "-", "--", "---", "----"}
 COLUMNS = [
     "ruc", "name", "ubigeo", "street_type", "street", "zone_type", "zone", "number",
@@ -101,9 +119,16 @@ def locate_registry(registry: pd.DataFrame, raw_dir: Path) -> pd.DataFrame:
     for ubigeo, zone, street in df[["ubigeo", "zone_key", "street_key"]].itertuples(index=False):
         if zone and street:
             zone_streets[(ubigeo, zone)].add(street)
+    manual = add_manual_zones(index, read_manual_zones())
     inferred = infer_zones(index, zone_streets)
-    log.info("urbanizaciones: %d from OSM areas + %d inferred from their streets",
-             len(index.zones) - inferred, inferred)  # fmt: skip
+    by_landmark = 0
+    if (raw_dir / LANDMARKS_FILE).exists():
+        keys = dict.fromkeys(zip(df["ubigeo"], df["zone_key"], strict=True))
+        by_landmark = infer_zones_from_landmarks(
+            index, keys, landmark_points(_read_json(raw_dir / LANDMARKS_FILE))
+        )
+    log.info("urbanizaciones: %d placed by hand, %d inferred from streets, %d from landmarks",
+             manual, inferred, by_landmark)  # fmt: skip
 
     located = [
         locate(index, u, s, z, n)
@@ -115,6 +140,14 @@ def locate_registry(registry: pd.DataFrame, raw_dir: Path) -> pd.DataFrame:
     df["lng"] = [p.lng for p in located]
     df["is_natural_person"] = df["ruc"].str.startswith("10")
     return df
+
+
+def read_manual_zones(path: Path = MANUAL_ZONES) -> list[dict]:
+    """Rows of the hand-placed urbanizaciones table that already have a point."""
+    if not path.exists():
+        return []
+    table = pd.read_csv(path, dtype={"ubigeo": str})
+    return table.dropna(subset=["lat", "lng"]).to_dict("records")
 
 
 def coverage(df: pd.DataFrame) -> dict:

@@ -37,6 +37,6 @@ def test_select_by_stage_and_source():
 
 def test_dry_run_writes_nothing_and_reports_pending():
     ctx = PipelineContext(dry_run=True)
-    results = run_steps(select(only=["grid", "travel_time"]), ctx)
+    results = run_steps(select(only=["grid", "k_anonymity"]), ctx)
     assert [r.status for r in results] == [Status.DONE, Status.PENDING]
     assert "dry run" in results[0].detail
