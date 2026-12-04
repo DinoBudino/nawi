@@ -792,7 +792,11 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .filters-panel { position: sticky; top: 0; }
 .filters-bar { grid-column: 1 / -1; gap: 12px; }
 .assignments-error { grid-column: 1 / -1; }
-.assignments-filters .text-btn { align-self: flex-end; height: 34px; }
+.assignments-filters { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.assignments-filter-controls { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.assignments-filter-controls .field { flex: 1 1 220px; max-width: 360px; }
+.assignments-filter-controls .search { height: 34px; padding: 7px 10px; }
+.assignments-filter-controls .text-btn { height: 34px; }
 .panel-heading { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; }
 .teams-panel:has(.info-tip:hover), .teams-panel:has(.info-tip:focus-within), .assignments-table-panel:has(.info-tip:hover), .assignments-table-panel:has(.info-tip:focus-within) { position: relative; z-index: 3; }
 .info-tip { position: relative; display: inline-flex; align-items: center; flex: none; }

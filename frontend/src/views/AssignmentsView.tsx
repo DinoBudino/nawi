@@ -22,10 +22,6 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
   const leader = user.role === 'lider'
   const loading = loadedVersion !== version
   const query = normalize(search.trim())
-  const teams = (data?.teams ?? []).filter((t) => !query || normalize([
-    t.name,
-    ...t.memberships.map((m) => t.members.find((u) => u.id === m.user_id)?.full_name ?? ''),
-  ].join(' ')).includes(query))
   const assignments = (data?.assignments ?? []).filter((a) => !query || normalize([
     a.zone_name ?? a.h3, a.h3, a.team_name ?? '', a.advisor_name ?? '',
   ].join(' ')).includes(query))
@@ -50,29 +46,29 @@ export function AssignmentsView({ version, onChanged }: { version: number; onCha
       {leader && <button className="btn primary" onClick={() => edit()}><TeamIcon size={17} />Crear equipo</button>}
     </section>
     {error && !team && <p className="error assignments-error" role="alert">{error}</p>}
-    <section className="card panel filters-bar assignments-filters" aria-label="Filtros de equipos y zonas">
-      <span className="sec">Filtros</span>
-      <div className="filters-bar-fields">
-        <label className="field search-field">
-          <span className="label">Buscar equipos o zonas</span>
-          <input className="search" type="search" placeholder="Equipo, asesor o zona" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </label>
-        {search && <button type="button" className="text-btn" onClick={() => setSearch('')}>Limpiar</button>}
-      </div>
-    </section>
     <section className={`card panel teams-panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}>
       <h2 className="panel-heading">Equipos<InfoTip id="teams-help" label="Información sobre equipos" text="Un asesor puede cambiar de equipo en otro período; los días Desde y Hasta están incluidos." /></h2>
       {loading && <LoadingState label="Cargando equipos…" />}
-      {!loading && teams.map((t) => <div className="block" key={t.id}>
+      {!loading && (data?.teams ?? []).map((t) => <div className="block" key={t.id}>
         <div className="between"><h3>{t.name}</h3>{leader && <button className="btn ghost" onClick={() => edit(t)}>Editar equipo</button>}</div>
         <ul>{t.memberships.map((m) => <li key={`${m.user_id}-${m.starts_on}`}>
           {t.members.find((u) => u.id === m.user_id)?.full_name} · {formatDate(m.starts_on)} — {formatDate(m.ends_on)}
         </li>)}</ul>
       </div>)}
-      {!loading && data && teams.length === 0 && <p>{query ? 'No hay equipos que coincidan con la búsqueda.' : 'No hay equipos. Crea uno para planificar.'}</p>}
+      {!loading && data?.teams.length === 0 && <p>No hay equipos. Crea uno para planificar.</p>}
     </section>
     <section className={`card panel table-panel assignments-table-panel ${!loading ? 'data-loaded' : ''}`} aria-busy={loading}>
       <h2 className="panel-heading">Planificación de zonas<InfoTip id="planning-help" label="Información sobre planificación de zonas" text="Selecciona una zona del mapa para crear una asignación." /></h2>
+      <div className="assignments-filters" role="search" aria-label="Filtrar planificación de zonas">
+        <span className="sec">Filtros</span>
+        <div className="assignments-filter-controls">
+          <label className="field">
+            <span className="label">Buscar</span>
+            <input className="search" type="search" placeholder="Zona, equipo o asesor" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          {search && <button type="button" className="text-btn" onClick={() => setSearch('')}>Limpiar</button>}
+        </div>
+      </div>
       <div className="table-wrap">
         <table className="ztable">
           <thead>
