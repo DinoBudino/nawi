@@ -6,6 +6,7 @@ from fastapi.responses import Response
 from nawi.api.deps import DbDep, ReposDep, ScopeDep
 from nawi.schemas import (
     MAX_TRAVEL_MINUTES,
+    ActivityOut,
     BusinessesResponse,
     FieldBusinessIn,
     FieldBusinessOut,
@@ -17,6 +18,7 @@ from nawi.schemas import (
     ZonesResponse,
 )
 from nawi.services import businesses as business_service
+from nawi.services import pilot
 from nawi.services import zones as zone_service
 
 router = APIRouter(prefix="/zones", tags=["zones"])
@@ -83,12 +85,15 @@ def zone_businesses(
     h3: H3_CELL,
     db: DbDep,
     repos: ReposDep,
+    scope: ScopeDep,
     format: Annotated[Literal["json", "csv"], Query()] = "json",
 ):
     """Active SUNAT businesses placed in the zone, with address and (RUC 10) owner."""
     if repos.zones.get(h3) is None:
         raise HTTPException(403, "Zona fuera de tu ámbito")
-    data = business_service.zone_businesses(db, h3)
+    data = business_service.zone_businesses(
+        db, h3, can_record=pilot.can_record_in_zone(db, scope, h3)
+    )
     if format == "csv":
         return Response(
             "﻿" + business_service.to_csv(data),
@@ -96,6 +101,19 @@ def zone_businesses(
             headers={"Content-Disposition": f'attachment; filename="negocios-{h3}.csv"'},
         )
     return data
+
+
+@router.get("/{h3}/businesses/{ruc}/activities")
+def business_activities(
+    h3: H3_CELL,
+    ruc: Annotated[str, Path(pattern=r"^\d{11}$")],
+    db: DbDep,
+    repos: ReposDep,
+) -> list[ActivityOut]:
+    """Activities advisors recorded with one business of the zone, newest first."""
+    if repos.zones.get(h3) is None:
+        raise HTTPException(403, "Zona fuera de tu ámbito")
+    return pilot.business_activities(db, h3, ruc)
 
 
 @router.get("/{h3}/unplaced-businesses", response_model=UnplacedBusinessesResponse)

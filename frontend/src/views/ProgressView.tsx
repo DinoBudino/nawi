@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, type Activity, type ActivityResult, type Channel, type Progress, type ProgressResponse } from '../api'
+import { api, type Activity, type ActivityOrigin, type ActivityResult, type Channel, type Progress, type ProgressResponse } from '../api'
 import { Combobox } from '../components/filters/Combobox'
 import { Popover } from '../components/filters/Popover'
-import { CalendarIcon, ChevronIcon, FilterIcon, PhoneIcon, ResetIcon } from '../components/icons'
+import { CalendarIcon, ChevronIcon, FilterIcon, PhoneIcon, ResetIcon, StoreIcon } from '../components/icons'
 import { initials, useSession } from '../session'
 import { CHANNEL_LABELS, formatDate, formatDateTime, formatPct, formatSoles, RESULT_CLASS, RESULT_LABELS } from './labels'
 import { LoadingState } from './LoadingState'
@@ -29,6 +29,7 @@ export function ProgressView() {
   const [activitiesError, setActivitiesError] = useState('')
   const [result, setResult] = useState<ActivityResult | ''>('')
   const [channel, setChannel] = useState<Channel | ''>('')
+  const [origin, setOrigin] = useState<ActivityOrigin | ''>('')
   const [from_, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [page, setPage] = useState(1)
@@ -49,15 +50,24 @@ export function ProgressView() {
   const filtered = useMemo(() => {
     const rows = recent.filter((a) => {
       const day = isoDay(new Date(a.at))
-      return (!result || a.result === result) && (!channel || a.channel === channel) && (!from_ || day >= from_) && (!to || day <= to)
+      return (
+        (!result || a.result === result) &&
+        (!channel || a.channel === channel) &&
+        (!origin || a.origin === origin) &&
+        (!from_ || day >= from_) &&
+        (!to || day <= to)
+      )
     })
     const sign = newestFirst ? -1 : 1
     return [...rows].sort((a, b) => sign * (Date.parse(a.at) - Date.parse(b.at)) || sign * (a.id - b.id))
-  }, [recent, result, channel, from_, to, newestFirst])
-  const active = Number(result !== '') + Number(channel !== '') + Number(from_ !== '' || to !== '')
+  }, [recent, result, channel, origin, from_, to, newestFirst])
+  const active = Number(result !== '') + Number(channel !== '') + Number(origin !== '') + Number(from_ !== '' || to !== '')
+  // Only the origins present (prospects appear only in old records).
+  const origins = ORIGINS.filter((o) => recent.some((a) => a.origin === o))
   const reset = () => {
     setResult('')
     setChannel('')
+    setOrigin('')
     setFrom('')
     setTo('')
     setPage(1)
@@ -164,6 +174,22 @@ export function ProgressView() {
               }}
               options={[{ value: '', label: 'Todos los canales' }, ...CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))]}
             />
+            {origins.length > 1 && (
+              <Combobox
+                icon={<StoreIcon size={16} />}
+                label="Origen"
+                heading="Origen"
+                value={origin}
+                onChange={(v) => {
+                  setOrigin(v as ActivityOrigin | '')
+                  setPage(1)
+                }}
+                options={[
+                  { value: '', label: 'Cartera y zona' },
+                  ...origins.map((o) => ({ value: o, label: ORIGIN_LABELS[o] })),
+                ]}
+              />
+            )}
             <Popover icon={<CalendarIcon size={16} />} label={dateLabel} width={320} title="Fecha de la gestión">
               <section className="pop-section">
                 <span className="sec">Fecha de la gestión</span>
@@ -254,7 +280,7 @@ export function ProgressView() {
                     </span>
                   </button>
                 </th>
-                {['Estado', 'Persona', 'Canal', ...(user.role !== 'asesor' ? ['Asesor'] : []), 'Monto'].map((h) => (
+                {['Estado', 'Cliente o negocio', 'Canal', ...(user.role !== 'asesor' ? ['Asesor'] : []), 'Monto'].map((h) => (
                   <th key={h} className={h === 'Monto' ? 'n' : undefined}>
                     <span className="th">{h}</span>
                   </th>
@@ -269,7 +295,12 @@ export function ProgressView() {
                   <td>
                     <span className={`level ${RESULT_CLASS[a.result]}`}>{RESULT_LABELS[a.result]}</span>
                   </td>
-                  <td>{a.person_name}</td>
+                  <td>
+                    {a.person_name}
+                    <div className="zd small">
+                      {a.ruc ? `Negocio de la zona · RUC ${a.ruc}` : ORIGIN_LABELS[a.origin]}
+                    </div>
+                  </td>
                   <td>{CHANNEL_LABELS[a.channel]}</td>
                   {user.role !== 'asesor' && <td>{a.advisor_name}</td>}
                   <td className="n">{a.amount ? formatSoles(a.amount) : '—'}</td>
@@ -390,4 +421,11 @@ function Pager(props: { page: number; pages: number; from: number; size: number;
       </div>
     </nav>
   )
+}
+
+const ORIGINS: ActivityOrigin[] = ['cartera', 'zona', 'prospecto']
+const ORIGIN_LABELS: Record<ActivityOrigin, string> = {
+  cartera: 'Cliente de la cartera',
+  zona: 'Negocio de la zona',
+  prospecto: 'Potencial (RCC)',
 }

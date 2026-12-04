@@ -128,7 +128,11 @@ def seed_portfolio(engine: Engine, as_of: date, seed: int = 42) -> SyntheticData
     cells = load_cells(engine)
     with Session(engine) as session, session.begin():
         advisors = _advisors(session)
-        data = generate(cells, advisors, _ticket(engine), as_of, seed)
+        businesses = pd.read_sql(
+            text("SELECT ruc, h3 FROM core.business_registry WHERE h3 IS NOT NULL"),
+            session.connection(),
+        )
+        data = generate(cells, advisors, _ticket(engine), as_of, seed, businesses)
         for model in (ClientActivity, Goal, ZoneAssignment, RccDebt, RccDebtor, PortfolioClient):
             session.execute(delete(model))
         for model, rows in (

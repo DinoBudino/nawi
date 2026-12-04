@@ -6,7 +6,7 @@ Mirrored in `frontend/src/api/types.ts`: keep both in sync.
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 DataSource = Literal["demo", "database"]
 
@@ -459,10 +459,15 @@ class RccDebtOut(BaseModel):
     period: str
 
 
+ActivityOrigin = Literal["cartera", "prospecto", "zona"]
+
+
 class ActivityOut(BaseModel):
     id: int
-    dni: str
-    person_name: str | None = None
+    dni: str | None = None
+    ruc: str | None = None  # a business of an assigned zone (then `dni` is empty)
+    person_name: str | None = None  # the person's name, or the business's
+    origin: ActivityOrigin = "cartera"  # own client, RCC prospect, or business of a zone
     advisor_id: int
     advisor_name: str | None = None
     at: datetime
@@ -516,11 +521,20 @@ class ProspectDetailResponse(BaseModel):
 
 
 class ActivityIn(BaseModel):
-    dni: str = Field(pattern=r"^\d{8}$")
+    """About a person (`dni`) or a business of a zone assigned to the advisor (`ruc`)."""
+
+    dni: str | None = Field(None, pattern=r"^\d{8}$")
+    ruc: str | None = Field(None, pattern=r"^\d{11}$")
     channel: Channel
     result: ActivityResult
     amount: float | None = Field(None, gt=0, le=1_000_000)
     notes: str | None = Field(None, max_length=500)
+
+    @model_validator(mode="after")
+    def _person_or_business(self) -> "ActivityIn":
+        if (self.dni is None) == (self.ruc is None):
+            raise ValueError("Indica un DNI o un RUC (solo uno)")
+        return self
 
 
 class TeamMembershipIn(BaseModel):
@@ -613,6 +627,15 @@ GeocodeLevel = Literal[
 ]
 
 
+class BusinessLastActivity(BaseModel):
+    """The latest activity an advisor recorded with the business, so no one repeats a visit."""
+
+    advisor_name: str | None
+    result: ActivityResult
+    at: datetime
+    count: int  # activities recorded with it so far
+
+
 class BusinessOut(BaseModel):
     ruc: str
     name: str
@@ -624,6 +647,7 @@ class BusinessOut(BaseModel):
     geocode_level: GeocodeLevel
     lat: float | None
     lng: float | None
+    last_activity: BusinessLastActivity | None = None
 
 
 class FieldBusinessIn(BaseModel):
@@ -669,6 +693,7 @@ class BusinessesResponse(BaseModel):
     field: list[FieldBusinessOut] = []  # found by advisors in the field
     district: str | None = None
     unplaced_in_district: int = 0  # businesses of the district that could not be placed
+    can_record: bool = False  # the viewer may record activities with these businesses
 
 
 class UnplacedBusinessesResponse(BaseModel):

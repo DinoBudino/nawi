@@ -461,16 +461,19 @@ class FieldBusiness(Base):
 
 
 class ClientActivity(Base):
-    """A contact an advisor made with a client or prospect, and how it ended."""
+    """A contact an advisor made with a person (client or prospect, by DNI) or with a
+    business of a zone assigned to them (SUNAT RUC), and how it ended."""
 
     __tablename__ = "client_activities"
     __table_args__ = (
         CheckConstraint(_in("result", ACTIVITY_RESULTS), name="known_result"),
+        CheckConstraint("(dni IS NOT NULL) <> (ruc IS NOT NULL)", name="person_or_business"),
         {"schema": "app"},
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    dni: Mapped[str] = mapped_column(String(8), index=True)
+    dni: Mapped[str | None] = mapped_column(String(8), index=True)
+    ruc: Mapped[str | None] = mapped_column(String(11), index=True)
     advisor_id: Mapped[int] = mapped_column(ForeignKey("app.users.id"), index=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     channel: Mapped[str] = mapped_column(String(12))  # visita, llamada, whatsapp
