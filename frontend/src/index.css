@@ -663,6 +663,7 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .btn.tool.open { background: var(--alt); border-color: var(--btn-line-hover); }
 .popover-wrap > .btn .icon:last-child { transition: transform 180ms ease, color 180ms ease; transform-origin: center; }
 .popover-wrap > .btn.open .icon:last-child { transform: rotate(180deg); color: var(--ink); }
+.popover-wrap.icon-only > .btn.open .icon:last-child { transform: none; }
 .count-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--brand); color: #fff; font: 600 11px var(--mono); display: inline-flex; align-items: center; justify-content: center; }
 .popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 12; max-width: 90vw; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--elev-2), 0 0 0 1px var(--line); }
 .popover.popover-open { animation: popover-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -873,8 +874,15 @@ input.search[type='date'], input.search[type='number'] { min-width: 0; color: va
 .kpi-btn:hover { border-color: var(--brand); }
 .kpi-btn em u { color: var(--brand); text-decoration: none; font-weight: 600; }
 .biz-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; min-height: 0; }
+.biz-stats { grid-column: 1 / -1; flex-wrap: nowrap; overflow-x: auto; }
+.biz-stats > .stat { flex: 1 0 150px; min-width: 0; }
 .biz-side { display: flex; flex-direction: column; gap: 12px; }
 .biz-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.row.wrap.biz-toolbar { align-items: center; }
+.biz-toolbar .radio { align-self: center; white-space: nowrap; }
+.biz-download .popover { left: auto; right: 0; padding: 6px; }
+.biz-format-option { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 6px; text-align: left; font-size: 13px; }
+.biz-format-option:hover { background: var(--alt); }
 .biz-table { max-height: 56vh; overflow: auto; }
 .biz-map { width: 100%; height: 260px; background: var(--alt); border-radius: 10px; overflow: hidden; }
 .biz-map .hex { fill: var(--brand-soft); fill-opacity: 0.35; stroke: var(--brand); stroke-width: 1.5; }

@@ -10,12 +10,14 @@ type Props = {
   width?: number
   /** Extra class on the wrapper (e.g. to let it grow in the bar). */
   className?: string
+  iconOnly?: boolean
+  disabled?: boolean
   /** The content; as a function it receives `close`. */
   children: ReactNode | ((close: () => void) => ReactNode)
 }
 
 /** A toolbar button that opens a small panel under it; closes on outside click or Escape. */
-export function Popover({ icon, label, title, badge = 0, width = 340, className = '', children }: Props) {
+export function Popover({ icon, label, title, badge = 0, width = 340, className = '', iconOnly = false, disabled = false, children }: Props) {
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
@@ -52,7 +54,7 @@ export function Popover({ icon, label, title, badge = 0, width = 340, className 
 
   return (
     <div
-      className={`popover-wrap ${className}`}
+      className={`popover-wrap ${iconOnly ? 'icon-only' : ''} ${className}`}
       ref={wrap}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return
@@ -61,15 +63,17 @@ export function Popover({ icon, label, title, badge = 0, width = 340, className 
       }}
     >
       <button
-        className={`btn ghost tool ${open ? 'open' : ''}`}
+        className={`btn ghost tool ${iconOnly ? 'square' : ''} ${open ? 'open' : ''}`}
         aria-expanded={open}
         aria-haspopup="dialog"
+        aria-label={iconOnly ? label : undefined}
         title={title}
+        disabled={disabled}
         onClick={() => (open ? close() : show())}
       >
-        {icon} <span className="pop-label">{label}</span>
+        {icon} {!iconOnly && <span className="pop-label">{label}</span>}
         {badge > 0 && <span className="count-badge">{badge}</span>}
-        <ChevronIcon size={14} />
+        {!iconOnly && <ChevronIcon size={14} />}
       </button>
       {mounted && (
         <div

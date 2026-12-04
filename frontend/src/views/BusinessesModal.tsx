@@ -12,6 +12,8 @@ import {
   type UnplacedBusinessesResponse,
 } from '../api'
 import { OPEN_MAP_STYLE, OPEN_MAP_STYLE_DARK } from '../components/map/config'
+import { DownloadIcon, FileCsvIcon } from '../components/icons'
+import { Popover } from '../components/filters/Popover'
 import { downloadText } from '../format'
 import { useSession } from '../session'
 import { csvRow, formatDateTime } from './labels'
@@ -130,21 +132,21 @@ export function BusinessesModal({
       {!data && !error && <p className="small">Cargando…</p>}
       {data && (
         <div className="biz-layout">
-          <div className="biz-side">
-            <div className="stat-row">
-              <div className="stat">
-                <small>Registrados aquí</small>
-                <b>{data.total.toLocaleString('es-PE')}</b>
-              </div>
-              <div className="stat">
-                <small>Con dueño conocido</small>
-                <b>{data.businesses.filter((b) => b.owner_name).length}</b>
-              </div>
-              <div className="stat">
-                <small>Registrados en campo</small>
-                <b>{data.field.length}</b>
-              </div>
+          <div className="stat-row biz-stats">
+            <div className="stat">
+              <small>Registrados aquí</small>
+              <b>{data.total.toLocaleString('es-PE')}</b>
             </div>
+            <div className="stat">
+              <small>Con dueño conocido</small>
+              <b>{data.businesses.filter((b) => b.owner_name).length}</b>
+            </div>
+            <div className="stat">
+              <small>Registrados en campo</small>
+              <b>{data.field.length}</b>
+            </div>
+          </div>
+          <div className="biz-side">
             <MiniMap h3={h3} outline={outline} businesses={shown} field={data.field} hover={hover} />
             <ul className="biz-levels">
               {LEVELS.filter((l) => data.by_level[l]).map((l) => (
@@ -191,7 +193,7 @@ export function BusinessesModal({
             </p>
           </div>
           <div className="biz-main">
-            <div className="row wrap">
+            <div className="row wrap biz-toolbar">
               <input
                 className="search grow"
                 placeholder="Buscar por nombre, RUC o dirección"
@@ -202,9 +204,9 @@ export function BusinessesModal({
                 <input type="checkbox" checked={onlyOwners} onChange={(e) => setOnlyOwners(e.target.checked)} /> Solo con
                 dueño
               </label>
-              <button className="btn ghost" onClick={exportCsv} disabled={!shown.length}>
-                Descargar CSV
-              </button>
+              <Popover icon={<DownloadIcon size={18} />} label="Descargar negocios" title="Descargar negocios" width={140} className="biz-download" iconOnly disabled={!shown.length}>
+                {(close) => <button className="biz-format-option" onClick={() => { exportCsv(); close() }}><FileCsvIcon size={17} /> CSV</button>}
+              </Popover>
             </div>
             <div className="table-wrap biz-table">
               <table className="ztable">
