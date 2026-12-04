@@ -159,7 +159,7 @@ catálogo.
 cd backend
 uv run nawi health          # la base responde
 uv run pytest -q            # ~90 pruebas
-uv run nawi eval-assistant  # 15 preguntas al asistente; meta ≥ 80 % (gasta tokens de OpenAI)
+uv run nawi eval-assistant  # 22 preguntas al asistente, incluidas 7 de alcance y manipulación; meta ≥ 80 % (gasta tokens de OpenAI)
 cd ../frontend && npx tsc -b && npm run lint
 ```
 
@@ -191,7 +191,7 @@ cd ../frontend && npx tsc -b && npm run lint
 | `uv run nawi seed portfolio [--as-of AAAA-MM-DD]` | Cartera, RCC, asignaciones y 2 semanas de gestiones **sintéticas** (borra las gestiones registradas) |
 | `uv run nawi businesses locate` | Ubica los negocios SUNAT con OpenStreetMap (gratis) y carga `core.business_registry` |
 | `uv run nawi businesses locate --google-max N` | Además, simula cuántos pedidos haría a Google para lo que OSM no ubicó; **no envía nada** |
-| `uv run nawi eval-assistant [--repeat 3] [--demo]` | 15 preguntas al asistente; meta ≥ 80 % (usa `OPENAI_API_KEY`) |
+| `uv run nawi eval-assistant [--repeat 3] [--demo]` | 22 preguntas al asistente (7 de alcance y manipulación); meta ≥ 80 % (usa `OPENAI_API_KEY`) |
 | `uv run pytest` | Pruebas (las de base se saltan si no hay PostGIS) |
 | `uv run ruff check . && uv run ruff format .` | Estilo |
 | `uv sync --group ml` | Instala las librerías de modelado y Jupyter |

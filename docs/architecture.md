@@ -105,7 +105,9 @@ Capas:
   los mismos servicios) y `locate_branch`, `highlight_cells`, `open_zone`, `set_view` (acciones
   que el frontend aplica al mapa y a la barra lateral). `assistant._finish` garantiza el
   resaltado en el mapa (y, en modo demo, la nota de datos sintéticos) aunque el modelo lo olvide.
-  `uv run nawi eval-assistant` corre 15 preguntas y verifica herramientas, acciones y cifras. Con `OPENAI_API_KEY` responde GPT-4o mini (`assistant.py`); sin clave,
+  `uv run nawi eval-assistant` corre 22 preguntas y verifica herramientas, acciones, cifras y
+  que se mantenga en su tema (`scope.py`: rechaza pedidos fuera de tema, consejos de inversión,
+  inyección de prompt y datos personales de clientes). Con `OPENAI_API_KEY` responde GPT-4o mini (`assistant.py`); sin clave,
   `demo.py` reconoce preguntas típicas (zonas a X min, "¿por qué…?", comparar, plan) y usa las
   mismas herramientas, así la demo funciona sin costo.
 

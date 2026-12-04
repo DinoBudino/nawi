@@ -1,12 +1,14 @@
 """Demo agent: answers typical questions without an LLM, using the same tools.
 
 It lets the team (and the jury) try the assistant without an OpenAI key. It recognises a
-few intents with simple rules; anything else falls back to a zone search.
+few intents with simple rules; other questions about zones fall back to a zone search, and
+anything off topic is declined (see `scope`).
 """
 
 import re
 from typing import Any
 
+from nawi.agent import scope
 from nawi.agent.run import AgentRun
 from nawi.agent.tools import normalize
 
@@ -54,6 +56,10 @@ def respond(message: str, run: AgentRun) -> tuple[str, list[str]]:
     text = normalize(message)
     named = run.toolbox.find_zone_by_name(message)
 
+    if not scope.in_scope(message, names_a_zone=bool(named)):
+        if scope.is_greeting(message) and not any(w in text for w in scope.OFF_LIMITS):
+            return scope.HELP, [scope.REFUSAL_SUGGESTION, PLAN_SUGGESTION]
+        return scope.decline(message), [scope.REFUSAL_SUGGESTION]
     if "plan" in text or "semana" in text or "visitas" in text:
         return _plan(run)
     if "compar" in text and len(named) >= 2:

@@ -130,3 +130,13 @@ def test_plan_follows_the_users_distance_filter(demo_repos):
     assert toolbox.capture_plan()["plan"]["max_minutes"] == 12  # what the user sees
     assert toolbox.capture_plan(max_minutes=0)["plan"]["max_minutes"] is None  # whole city
     assert toolbox.capture_plan(max_minutes=20)["plan"]["max_minutes"] == 20
+
+
+def test_an_exact_zone_name_finds_only_that_zone(demo_repos):
+    from nawi.agent.tools import Toolbox
+
+    box = Toolbox(demo_repos)
+    zone = demo_repos.zones.records()[0]
+    found = box.find_zones(query=zone.name)["zones"]
+    assert {z["name"] for z in found} == {zone.name}
+    assert found[0].get("drivers")  # a single named zone comes with its explanation

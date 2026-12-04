@@ -308,8 +308,13 @@ class Toolbox:
         )
         ZoneFilters(limit=limit)  # validate the limit like the API does
         result = zone_service.list_zones(self.repos.zones, filters)
+        found = result.zones
+        if query:
+            # "Laredo 2" means that zone, not also Laredo 22, 26 and 29.
+            exact = [z for z in found if normalize(z.name) == normalize(query)]
+            found = exact or found
         field, descending = SORT_KEYS[sort_by]
-        zones = sorted(result.zones, key=lambda z: getattr(z, field), reverse=descending)[:limit]
+        zones = sorted(found, key=lambda z: getattr(z, field), reverse=descending)[:limit]
         summary = result.summary.model_copy(
             update={"shown": len(zones), "total_gap": sum(z.gap for z in zones)}
         )

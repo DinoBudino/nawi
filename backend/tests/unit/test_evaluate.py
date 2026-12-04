@@ -4,10 +4,10 @@ from nawi.agent.tools import Toolbox
 from nawi.config import get_settings
 
 
-def test_fifteen_cases_with_unique_ids(demo_repos):
+def test_twenty_two_cases_with_unique_ids(demo_repos):
     cases = build_cases(demo_repos)
-    assert len(cases) == 15
-    assert len({c.id for c in cases}) == 15
+    assert len(cases) == 22
+    assert len({c.id for c in cases}) == 22
 
 
 def test_grounding_flags_numbers_no_tool_returned(demo_repos):

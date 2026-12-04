@@ -56,7 +56,7 @@ def eval_assistant(
     demo: bool = typer.Option(False, help="Evaluate the rule-based demo instead of GPT"),
     save: bool = typer.Option(True, help="Save a JSON report in data/processed/evals/"),
 ) -> None:
-    """Ask the assistant the 15 evaluation questions and check what it does."""
+    """Ask the assistant the 22 evaluation questions and check what it does."""
     import json
     from dataclasses import asdict
     from datetime import datetime
