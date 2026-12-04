@@ -1,7 +1,7 @@
 import type { Zone, ZonesSummary } from './api'
 
-/** Travel time to the user's branch, in minutes (null = whole city). Estimated: straight
- * line x 1.35 at 20 km/h. Editable up to the longest trip an advisor makes (2 h 30 min). */
+/** Travel time to the user's branch, in minutes (null = whole city). Estimated over the OSM
+ * road network at daytime speeds. Editable up to the longest trip an advisor makes (2 h 30 min). */
 export type Distance = number | null
 export const DISTANCE_PRESETS = [15, 30, 60, 90, 120, 150] as const
 export const MIN_DISTANCE = 5

@@ -277,7 +277,7 @@ function TravelTime({ value, onChange }: { value: Distance; onChange: (d: Distan
         </label>
       </div>
       <span className="small note">
-        Estimado en línea recta × 1,35 a 20 km/h. Máximo 2 h 30 min, el viaje más largo de un asesor.
+        Estimado por las calles (OpenStreetMap) a velocidad de tráfico diurno, sin tráfico en vivo. Máximo 2 h 30 min, el viaje más largo de un asesor.
       </span>
     </section>
   )

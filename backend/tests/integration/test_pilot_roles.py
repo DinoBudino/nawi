@@ -96,3 +96,42 @@ def test_zone_businesses():
     assert all(b["owner_name"] is None or b["is_natural_person"] for b in body["businesses"])
     csv = head.get(f"/api/zones/{h3}/businesses", params={"format": "csv"})
     assert csv.headers["content-type"].startswith("text/csv")
+
+
+def test_field_businesses_fill_the_gaps_of_public_data():
+    from nawi.db import session_scope
+    from nawi.db.models import BusinessRegistry
+
+    with session_scope() as session:
+        firm = session.scalar(
+            select(BusinessRegistry).where(
+                BusinessRegistry.h3.is_not(None), BusinessRegistry.is_natural_person.is_(False)
+            )
+        )
+    if firm is None:
+        pytest.skip("run `nawi businesses locate` first")
+    advisor = _as("asesor.institucional1")
+    url = f"/api/zones/{firm.h3}/field-businesses"
+    informal = advisor.post(url, json={"name": "Bodega Doña Rosa", "activity": "bodega"})
+    assert informal.status_code == 201 and informal.json()["is_formal"] is False
+    owner = advisor.post(url, json={"name": firm.name, "ruc": firm.ruc, "owner_name": "Ana Pérez"})
+    assert owner.status_code == 201
+    try:
+        body = advisor.get(f"/api/zones/{firm.h3}/businesses").json()
+        assert {f["name"] for f in body["field"]} >= {"Bodega Doña Rosa"}
+        listed = next(b for b in body["businesses"] if b["ruc"] == firm.ruc)
+        assert (listed["owner_name"], listed["owner_source"]) == ("Ana Pérez", "campo")
+        assert _as("jefe.zonal").post(url, json={"name": "X tienda"}).status_code == 403
+        assert (
+            advisor.post(url, json={"name": "Fuera", "lat": -8.0, "lng": -79.2}).status_code == 422
+        )
+        other = _as("lider.larco")
+        assert (
+            other.delete(f"/api/zones/field-businesses/{informal.json()['id']}").status_code == 403
+        )
+    finally:
+        for record in (informal, owner):
+            assert (
+                advisor.delete(f"/api/zones/field-businesses/{record.json()['id']}").status_code
+                == 204
+            )
