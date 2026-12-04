@@ -11,10 +11,13 @@ from nawi.geocode.addresses import (
     add_manual_zones,
     build_index,
     business_key,
+    fuzzy_doors,
     infer_zones,
     infer_zones_from_landmarks,
     landmark_points,
     locate,
+    name_frequency,
+    same_business,
     street_key,
     zone_key,
 )
@@ -111,6 +114,36 @@ def test_shop_with_same_name_nearby_is_the_door(index):
         index, "130101", street_key("LARGA"), zone_key("EL SOL"), "MI PAN S.A.C. - PANADERIA MI PAN"
     )
     assert found.level == "puerta_osm"
+
+
+def test_a_brand_in_a_longer_name_is_the_same_business():
+    frequency = name_frequency(["grupo otiplast", "proteina real", "torres"] + ["torres"] * 9)
+    assert same_business(business_key("GRUPO OTIPLAST E.I.R.L."), "otiplast", frequency)
+    assert same_business(business_key("PROTEINA REAL SAC"), "proteino real", frequency)  # typo
+
+
+def test_surnames_and_generic_words_are_not_enough():
+    frequency = name_frequency(["inversiones g torres"] + ["torres"] * 9 + ["instituto"] * 9)
+    assert not same_business(business_key("INVERSIONES G & TORRES"), "ferreteria torres", frequency)
+    assert not same_business(business_key("INSTITUTO SUPERIOR P"), "instituto superior", frequency)
+
+
+def _shop_index(*shops):
+    elements = [{"lat": lat, "lon": lng, "tags": {"name": n}} for n, lng, lat in shops]
+    return build_index(DISTRICTS, STREETS, AREAS, {"elements": elements})
+
+
+def test_fuzzy_door_moves_a_business_to_the_shop_nearby():
+    index = _shop_index(("Otiplast", -79.0121, -8.1101))
+    doors = fuzzy_doors(index, [("grupo otiplast", -79.012, -8.112)])  # ~220 m away
+    assert list(doors) == [0]
+    assert fuzzy_doors(index, [("grupo otiplast", -79.03, -8.12)]) == {}  # 2 km: too far
+
+
+def test_a_shop_claimed_by_two_businesses_is_left_alone():
+    index = _shop_index(("Otiplast", -79.0121, -8.1101))
+    rows = [("grupo otiplast", -79.012, -8.112), ("otiplast import", -79.0122, -8.111)]
+    assert fuzzy_doors(index, rows) == {}
 
 
 def test_zone_inferred_where_its_streets_meet(index):

@@ -95,6 +95,7 @@ export const SunIcon = icon(
 )
 export const MoonIcon = icon(<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" />)
 export const ChatIcon = icon(<path d="M4.5 5.5h15a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 3.5V17h-2A1.5 1.5 0 0 1 3 15.5V7a1.5 1.5 0 0 1 1.5-1.5Z" />)
+export const SendIcon = icon(<><path d="M20.8 3.2 3.3 10.1l7.1 3.4 3.4 7.1 7-17.4Z" /><path d="M10.4 13.5 20.8 3.2" /></>)
 export const ChevronRightIcon = icon(<path d="m9 6 6 6-6 6" />)
 export const CheckIcon = icon(<path d="m5 12.5 4.5 4.5L19 7.5" />)
 export const DownloadIcon = icon(<path d="M12 4v11m0 0-4-4m4 4 4-4M5 19.5h14" />)

@@ -156,3 +156,26 @@ def test_field_businesses_fill_the_gaps_of_public_data():
                 advisor.delete(f"/api/zones/field-businesses/{record.json()['id']}").status_code
                 == 204
             )
+
+
+def test_zone_lists_the_unplaced_businesses_of_its_district():
+    from nawi.db import session_scope
+    from nawi.db.models import BusinessRegistry, Cell
+
+    with session_scope() as session:
+        lost = session.scalar(
+            select(BusinessRegistry).where(BusinessRegistry.geocode_level == "sin_ubicar")
+        )
+        h3 = lost and session.scalar(select(Cell.h3).where(Cell.district == lost.district))
+    if lost is None or h3 is None:
+        pytest.skip("run `nawi businesses locate` first")
+    client = _as("asesor.institucional1")
+    card = client.get(f"/api/zones/{h3}/businesses").json()
+    assert card["district"] == lost.district and card["unplaced_in_district"] > 0
+    body = client.get(f"/api/zones/{h3}/unplaced-businesses").json()
+    assert body["total"] == card["unplaced_in_district"] == len(body["businesses"])
+    assert lost.ruc in {b["ruc"] for b in body["businesses"]}
+    assert {b["geocode_level"] for b in body["businesses"]} == {"sin_ubicar"}
+    csv = client.get(f"/api/zones/{h3}/unplaced-businesses?format=csv")
+    assert csv.headers["content-type"].startswith("text/csv") and lost.ruc in csv.text
+    assert client.get("/api/zones/8800000000fffff/unplaced-businesses").status_code == 404

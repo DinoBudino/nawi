@@ -1,31 +1,69 @@
-import type { Zone, ZonesSummary } from '../../api'
+import { useEffect, useRef, useState, type UIEvent } from 'react'
+import { api, type RankingPageQuery, type Zone, type ZonesSummary } from '../../api'
 import { formatMargin, formatMinutes, formatNumber } from '../../format'
 import { TableIcon } from '../icons'
 
-const PREVIEW = 5
+const PAGE_SIZE = 25
 
 type Props = {
   zones: Zone[]
   summary: ZonesSummary | null
   selected: string | null
   error: string
+  query: RankingPageQuery
   onSelect: (h3: string) => void
   onOpenTable: () => void
 }
 
-/** Top of the ranking; the full, sortable table opens in a modal. */
-export function ZoneList({ zones, summary, selected, error, onSelect, onOpenTable }: Props) {
-  const visible = zones.slice(0, PREVIEW)
-  const maxGap = Math.max(1, ...visible.map((z) => z.gap))
+/** Scrollable ranking; the full, sortable table opens in a modal. */
+export function ZoneList({ zones, summary, selected, error, query, onSelect, onOpenTable }: Props) {
+  const [items, setItems] = useState<Zone[]>([])
+  const [total, setTotal] = useState<number | null>(null)
+  const [offset, setOffset] = useState(0)
+  const [retry, setRetry] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [pageError, setPageError] = useState(false)
+  const requesting = useRef(true)
+  const queryKey = JSON.stringify(query)
+  const maxGap = Math.max(1, ...zones.map((z) => z.gap))
+
+  useEffect(() => {
+    let cancelled = false
+    requesting.current = true
+    api.ranking({ ...(JSON.parse(queryKey) as RankingPageQuery), offset, page_size: PAGE_SIZE })
+      .then((page) => {
+        if (cancelled) return
+        setItems((previous) => offset === 0 ? page.zones : [...previous, ...page.zones])
+        setTotal(page.total)
+      })
+      .catch(() => {
+        if (!cancelled) setPageError(true)
+      })
+      .finally(() => {
+        if (cancelled) return
+        requesting.current = false
+        setLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [queryKey, offset, retry])
+
+  const loadMore = (event: UIEvent<HTMLOListElement>) => {
+    const list = event.currentTarget
+    if (requesting.current || pageError || total === null || items.length >= total) return
+    if (list.scrollTop + list.clientHeight < list.scrollHeight - 120) return
+    requesting.current = true
+    setLoading(true)
+    setOffset(items.length)
+  }
 
   return (
     <div className="zones">
       {error && <p className="error">{error}</p>}
-      {!error && zones.length === 0 && summary && (
+      {!error && !loading && total === 0 && summary && (
         <p className="small empty">Ninguna zona cumple los filtros. Prueba ampliar la distancia.</p>
       )}
-      <ol className="list">
-        {visible.map((z, i) => (
+      <ol className="list" onScroll={loadMore}>
+        {items.map((z, i) => (
           <li key={z.h3}>
             <button className={`item ${z.h3 === selected ? 'sel' : ''}`} onClick={() => onSelect(z.h3)}>
               <span className="pos">{i + 1}</span>
@@ -47,6 +85,17 @@ export function ZoneList({ zones, summary, selected, error, onSelect, onOpenTabl
             </button>
           </li>
         ))}
+        {loading && <li className="small ranking-status" role="status">Cargando zonas…</li>}
+        {pageError && (
+          <li className="ranking-status">
+            <button className="btn ghost" onClick={() => {
+              requesting.current = true
+              setLoading(true)
+              setPageError(false)
+              setRetry((value) => value + 1)
+            }}>Error al cargar. Reintentar</button>
+          </li>
+        )}
       </ol>
       {zones.length > 0 && (
         <button className="btn ghost table-btn" onClick={onOpenTable}>

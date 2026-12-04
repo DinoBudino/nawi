@@ -1,6 +1,17 @@
 import { cellToBoundary } from 'h3-js'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
-import { api, ApiError, type Business, type BusinessesResponse, type FieldBusiness, type GeocodeLevel } from '../api'
+import { Layer, Map, Source } from 'react-map-gl/maplibre'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import {
+  api,
+  ApiError,
+  type Business,
+  type BusinessesResponse,
+  type FieldBusiness,
+  type GeocodeLevel,
+  type UnplacedBusinessesResponse,
+} from '../api'
+import { OPEN_MAP_STYLE, OPEN_MAP_STYLE_DARK } from '../components/map/config'
 import { downloadText } from '../format'
 import { useSession } from '../session'
 import { csvRow, formatDateTime } from './labels'
@@ -15,18 +26,37 @@ const LEVEL_LABELS: Record<GeocodeLevel, string> = {
   sin_ubicar: 'Sin ubicar',
 }
 const LEVEL_HELP: Record<GeocodeLevel, string> = {
-  puerta_osm: 'El nombre coincide con un negocio de OpenStreetMap a menos de 300 m',
-  calle_urbanizacion: 'Tramo de la calle más cercano a su urbanización',
-  calle: 'Punto medio de una calle corta',
-  urbanizacion: 'Centro de la urbanización (direcciones con Mz. y Lt.)',
+  puerta_osm: 'Su nombre coincide con un negocio de OpenStreetMap a menos de 300 m: es la puerta real',
+  calle_urbanizacion: 'Sabemos la calle y la urbanización: el tramo de la calle dentro de ella',
+  calle: 'Sabemos la calle, sin urbanización: el punto medio de una calle corta',
+  urbanizacion: 'Dirección con Mz. y Lt., sin calle: el centro de la urbanización (el menos preciso)',
   google_calle: 'Ubicado con Google Geocoding',
   sin_ubicar: 'No se pudo ubicar',
 }
+/** Legend names, from most to least precise. */
+const LEGEND_LABELS: Record<GeocodeLevel, string> = {
+  puerta_osm: 'Puerta exacta',
+  calle_urbanizacion: 'Calle en su urbanización',
+  calle: 'Calle (punto medio)',
+  urbanizacion: 'Solo urbanización (centro)',
+  google_calle: 'Calle (Google)',
+  sin_ubicar: 'Sin ubicar',
+}
+const LEVEL_COLORS: Record<GeocodeLevel, string> = {
+  puerta_osm: '#1f9d55',
+  calle_urbanizacion: '#2b7bb9',
+  calle: '#6f5bb5',
+  urbanizacion: '#8a8f98',
+  google_calle: '#b7791f',
+  sin_ubicar: '#8a8f98',
+}
+const FIELD_COLOR = '#d9480f'
 const LEVELS = Object.keys(LEVEL_LABELS) as GeocodeLevel[]
 
 /** Formal businesses (SUNAT) placed in a zone: table, small map and CSV download. */
 export function BusinessesModal({
   h3,
+  outline,
   zoneName,
   estimate,
   preloaded,
@@ -34,6 +64,8 @@ export function BusinessesModal({
   onClose,
 }: {
   h3: string
+  /** The zone clipped at the coast, when it reaches the sea. */
+  outline?: [number, number][] | null
   zoneName: string
   estimate?: number | null
   preloaded?: BusinessesResponse
@@ -87,7 +119,7 @@ export function BusinessesModal({
         ]
       : []
     downloadText(
-      `nawi-negocios-${zoneName.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}.csv`,
+      `nawi-negocios-${fileName(zoneName)}.csv`,
       ['# Fuente: padrón RUC de SUNAT (contribuyentes activos). Ubicación aproximada.', csvRow(head), ...rows, ...fieldRows].join('\n'),
     )
   }
@@ -113,13 +145,28 @@ export function BusinessesModal({
                 <b>{data.field.length}</b>
               </div>
             </div>
-            <MiniMap h3={h3} businesses={shown} field={data.field} hover={hover} />
+            <MiniMap h3={h3} outline={outline} businesses={shown} field={data.field} hover={hover} />
             <ul className="biz-levels">
               {LEVELS.filter((l) => data.by_level[l]).map((l) => (
-                <li key={l} title={LEVEL_HELP[l]}>
-                  <i className={`dot lv-${l}`} /> {LEVEL_LABELS[l]} <b>{data.by_level[l]}</b>
+                <li key={l}>
+                  <i className={`dot lv-${l}`} />
+                  <span>
+                    {LEGEND_LABELS[l]}
+                    <small>{LEVEL_HELP[l]}</small>
+                  </span>
+                  <b>{data.by_level[l]}</b>
                 </li>
               ))}
+              {data.field.length > 0 && (
+                <li>
+                  <i className="dot lv-campo" />
+                  <span>
+                    Registrado en campo
+                    <small>Negocio anotado por un asesor (con su ubicación, si la dio)</small>
+                  </span>
+                  <b>{data.field.length}</b>
+                </li>
+              )}
             </ul>
             {estimate != null && (
               <p className="small">
@@ -187,6 +234,9 @@ export function BusinessesModal({
             {shown.length > 300 && (
               <p className="small">Se muestran 300 de {shown.length}; el CSV los incluye todos.</p>
             )}
+            {data.unplaced_in_district > 0 && (
+              <UnplacedSection h3={h3} district={data.district} count={data.unplaced_in_district} />
+            )}
             <FieldSection
               h3={h3}
               records={data.field}
@@ -229,43 +279,208 @@ function Row({ b, onHover }: { b: Business; onHover: (ruc: string | null) => voi
   )
 }
 
-/** The zone's hexagon with each business as a dot; no map tiles, so no cost. */
+/** The zone on a real street map (OpenFreeMap: free, no key) with each business as a dot. */
 function MiniMap({
   h3,
+  outline,
   businesses,
   field,
   hover,
 }: {
   h3: string
+  outline?: [number, number][] | null
   businesses: Business[]
   field: FieldBusiness[]
   hover: string | null
 }) {
-  const ring = cellToBoundary(h3) // [lat, lng]
-  const lats = ring.map((p) => p[0])
-  const lngs = ring.map((p) => p[1])
-  const [minLat, maxLat, minLng, maxLng] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)]
-  const size = 240
-  const pad = 12
-  const kx = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180)
-  const span = Math.max((maxLng - minLng) * kx, maxLat - minLat)
-  const x = (lng: number) => pad + (((lng - minLng) * kx) / span) * (size - 2 * pad)
-  const y = (lat: number) => pad + ((maxLat - lat) / span) * (size - 2 * pad)
-  const points = businesses.filter((b) => b.lat !== null && b.lng !== null)
-  const active = points.find((b) => b.ruc === hover)
+  const ring = (outline?.length ? outline : cellToBoundary(h3, true)) as [number, number][] // [lng, lat]
+  const lngs = ring.map((p) => p[0])
+  const lats = ring.map((p) => p[1])
+  const pad = 0.0015
+  const bounds: [[number, number], [number, number]] = [
+    [Math.min(...lngs) - pad, Math.min(...lats) - pad],
+    [Math.max(...lngs) + pad, Math.max(...lats) + pad],
+  ]
+  const dark = document.documentElement.dataset.theme === 'dark'
+  const hexagon = useMemo(() => {
+    const closed = (outline?.length ? outline : cellToBoundary(h3, true)) as [number, number][]
+    return {
+      type: 'Feature' as const,
+      properties: {},
+      geometry: { type: 'Polygon' as const, coordinates: [[...closed, closed[0]]] },
+    }
+  }, [h3, outline])
+  const points = useMemo(
+    () => ({
+      type: 'FeatureCollection' as const,
+      features: [
+        ...businesses
+          .filter((b) => b.lat !== null && b.lng !== null)
+          .map((b) => ({
+            type: 'Feature' as const,
+            properties: { id: b.ruc, color: LEVEL_COLORS[b.geocode_level] },
+            geometry: { type: 'Point' as const, coordinates: [b.lng!, b.lat!] },
+          })),
+        ...field
+          .filter((f) => f.lat !== null && f.lng !== null)
+          .map((f) => ({
+            type: 'Feature' as const,
+            properties: { id: `f${f.id}`, color: FIELD_COLOR },
+            geometry: { type: 'Point' as const, coordinates: [f.lng!, f.lat!] },
+          })),
+      ],
+    }),
+    [businesses, field],
+  )
   return (
-    <svg className="biz-map" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${points.length} negocios en el mapa de la zona`}>
-      <polygon className="hex" points={ring.map(([lat, lng]) => `${x(lng)},${y(lat)}`).join(' ')} />
-      {points.map((b) => (
-        <circle key={b.ruc} className={`pt lv-${b.geocode_level}`} cx={x(b.lng!)} cy={y(b.lat!)} r={2.4} />
-      ))}
-      {field
-        .filter((f) => f.lat !== null && f.lng !== null)
-        .map((f) => (
-          <rect key={`f${f.id}`} className="pt lv-campo" x={x(f.lng!) - 3} y={y(f.lat!) - 3} width={6} height={6} />
-        ))}
-      {active && <circle className="pt-on" cx={x(active.lng!)} cy={y(active.lat!)} r={6} />}
-    </svg>
+    <div className="biz-map" role="img" aria-label={`Mapa de la zona con ${points.features.length} negocios`}>
+      <Map
+        key={h3}
+        initialViewState={{ bounds, fitBoundsOptions: { padding: 8 } }}
+        mapStyle={dark ? OPEN_MAP_STYLE_DARK : OPEN_MAP_STYLE}
+        attributionControl={{ compact: true }}
+        dragRotate={false}
+        touchPitch={false}
+        style={{ width: '100%', height: '100%' }}
+        // Keep the credits folded behind their «i» button: open they cover a third of the map.
+        onLoad={(e) => e.target.getContainer().querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show')}
+      >
+        <Source id="zone" type="geojson" data={hexagon}>
+          <Layer id="zone-fill" type="fill" paint={{ 'fill-color': '#d62a20', 'fill-opacity': 0.08 }} />
+          <Layer id="zone-line" type="line" paint={{ 'line-color': '#d62a20', 'line-width': 2 }} />
+        </Source>
+        <Source id="businesses" type="geojson" data={points}>
+          <Layer
+            id="businesses-dots"
+            type="circle"
+            paint={{
+              'circle-radius': 3.5,
+              'circle-color': ['get', 'color'],
+              'circle-stroke-color': '#ffffff',
+              'circle-stroke-width': 0.8,
+            }}
+          />
+          <Layer
+            id="businesses-hover"
+            type="circle"
+            filter={['==', ['get', 'id'], hover ?? '']}
+            paint={{
+              'circle-radius': 8,
+              'circle-color': 'rgba(0,0,0,0)',
+              'circle-stroke-color': dark ? '#ffffff' : '#1d1d1f',
+              'circle-stroke-width': 2,
+            }}
+          />
+        </Source>
+      </Map>
+    </div>
+  )
+}
+
+const fileName = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()
+
+/** The district's businesses that could not be placed: any of them may be in this zone. */
+function UnplacedSection({ h3, district, count }: { h3: string; district: string | null; count: number }) {
+  const [open, setOpen] = useState(false)
+  const [data, setData] = useState<UnplacedBusinessesResponse | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const where = district ?? 'este distrito'
+
+  useEffect(() => {
+    if (!open || data) return
+    api
+      .unplacedBusinesses(h3)
+      .then(setData)
+      .catch(() => setError('No se pudo cargar la lista'))
+  }, [open, data, h3])
+
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return (data?.businesses ?? []).filter(
+      (b) => !needle || `${b.name} ${b.ruc} ${b.address}`.toLowerCase().includes(needle),
+    )
+  }, [data, q])
+
+  const exportCsv = () =>
+    downloadText(
+      `nawi-sin-ubicar-${fileName(where)}.csv`,
+      [
+        `# Negocios activos de ${where} (padrón RUC de SUNAT) cuya dirección no se pudo ubicar en el mapa.`,
+        csvRow(['RUC', 'Nombre o razón social', 'Dueño', 'Fuente del dueño', 'Dirección']),
+        ...shown.map((b) => csvRow([b.ruc, b.name, b.owner_name, b.owner_source, b.address])),
+      ].join('\n'),
+    )
+
+  return (
+    <section className="field-biz">
+      <span className="sec">Sin ubicar en {where} · {count.toLocaleString('es-PE')}</span>
+      <p className="small">
+        {count.toLocaleString('es-PE')} negocios de {where} no se pudieron ubicar: su dirección no coincide con calles ni
+        urbanizaciones de OpenStreetMap. Pueden estar en esta zona o en otra del distrito; si encuentras uno en campo,
+        regístralo abajo con su RUC.
+      </p>
+      {!open ? (
+        <button type="button" className="btn ghost" onClick={() => setOpen(true)}>
+          Ver lista
+        </button>
+      ) : (
+        <>
+          {error && <p className="error">{error}</p>}
+          {!data && !error && <p className="small">Cargando…</p>}
+          {data && (
+            <>
+              <div className="row wrap">
+                <input
+                  className="search grow"
+                  placeholder="Buscar por nombre, RUC o dirección"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                />
+                <button className="btn ghost" onClick={exportCsv} disabled={!shown.length}>
+                  Descargar CSV
+                </button>
+              </div>
+              <div className="table-wrap biz-table">
+                <table className="ztable">
+                  <thead>
+                    <tr>
+                      {['Negocio', 'Dueño', 'Dirección escrita'].map((h) => (
+                        <th key={h}>
+                          <span className="th">{h}</span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.slice(0, 200).map((b) => (
+                      <tr key={b.ruc} className="static">
+                        <td>
+                          <b>{b.name}</b>
+                          <div className="zd small mono">RUC {b.ruc}</div>
+                        </td>
+                        <td>{b.owner_name ?? <span className="small">—</span>}</td>
+                        <td className="small">{b.address || '—'}</td>
+                      </tr>
+                    ))}
+                    {shown.length === 0 && (
+                      <tr className="static">
+                        <td colSpan={3} className="small">
+                          Sin negocios que cumplan la búsqueda.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {shown.length > 200 && (
+                <p className="small">Se muestran 200 de {shown.length.toLocaleString('es-PE')}; el CSV los incluye todos.</p>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </section>
   )
 }
 

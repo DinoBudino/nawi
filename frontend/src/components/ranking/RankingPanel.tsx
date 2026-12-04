@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Zone, ZonesSummary } from '../../api'
+import type { RankingPageQuery, Zone, ZonesSummary } from '../../api'
 import { ChevronIcon, ListIcon } from '../icons'
 import { ZoneList } from './ZoneList'
 import { ZonesTable } from './ZonesTable'
@@ -9,12 +9,13 @@ type Props = {
   summary: ZonesSummary | null
   selected: string | null
   error: string
+  query: RankingPageQuery
   onSelect: (h3: string) => void
   onExportCsv: () => void
 }
 
 /** The ranking as a card over the map's top left; it folds away to leave the map clear. */
-export function RankingPanel({ zones, summary, selected, error, onSelect, onExportCsv }: Props) {
+export function RankingPanel({ zones, summary, selected, error, query, onSelect, onExportCsv }: Props) {
   const [open, setOpen] = useState(true)
   const [tableOpen, setTableOpen] = useState(false)
 
@@ -40,10 +41,12 @@ export function RankingPanel({ zones, summary, selected, error, onSelect, onExpo
         <div className="ranking-body" aria-hidden={!open}>
           <div className="ranking-body-clip">
             <ZoneList
+              key={JSON.stringify(query)}
               zones={zones}
               summary={summary}
               selected={selected}
               error={error}
+              query={query}
               onSelect={onSelect}
               onOpenTable={() => setTableOpen(true)}
             />

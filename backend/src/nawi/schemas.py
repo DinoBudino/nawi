@@ -55,6 +55,9 @@ class ZoneRecord(BaseModel):
     growth_score: float = Field(ge=0, le=1)
     inclusion_score: float = Field(ge=0, le=1)
     territory: str | None = None  # nearest Caja Trujillo branch, i.e. whose territory it is
+    # (lng, lat) of a coastal cell clipped at the shore, to draw it without the sea; None
+    # for inland cells, drawn as their plain hexagon.
+    outline: list[tuple[float, float]] | None = None
     # Minutes to every branch, so distances follow the user's branch. Not sent to clients.
     minutes_by_branch: dict[str, float] | None = Field(None, exclude=True)
 
@@ -127,6 +130,22 @@ class ZonesResponse(BaseModel):
     zones: list[Zone]
     # Only with only_profitable: drawn apart, never in the ranking or the totals.
     unprofitable: list[UnprofitableZone] = []
+
+
+class RankingPageRequest(BaseModel):
+    filters: ZoneFilters
+    district: str | None = None
+    no_competition: bool = False
+    high_gap: bool = False
+    reliable: bool = False
+    allowed_h3: list[str] | None = None
+    offset: int = Field(0, ge=0)
+    page_size: int = Field(25, ge=1, le=100)
+
+
+class RankingPage(BaseModel):
+    zones: list[Zone]
+    total: int
 
 
 class ZoneDetailResponse(BaseModel):
@@ -618,3 +637,13 @@ class BusinessesResponse(BaseModel):
     by_level: dict[str, int]
     businesses: list[BusinessOut]
     field: list[FieldBusinessOut] = []  # found by advisors in the field
+    district: str | None = None
+    unplaced_in_district: int = 0  # businesses of the district that could not be placed
+
+
+class UnplacedBusinessesResponse(BaseModel):
+    """Businesses of a zone's district whose written address could not be placed."""
+
+    district: str | None
+    total: int
+    businesses: list[BusinessOut]

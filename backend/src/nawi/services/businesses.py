@@ -7,12 +7,18 @@ from datetime import UTC, datetime
 
 import h3 as h3lib
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from nawi.auth.scope import Scope
 from nawi.db.models import BusinessRegistry, Cell, FieldBusiness, User
-from nawi.schemas import BusinessesResponse, BusinessOut, FieldBusinessIn, FieldBusinessOut
+from nawi.schemas import (
+    BusinessesResponse,
+    BusinessOut,
+    FieldBusinessIn,
+    FieldBusinessOut,
+    UnplacedBusinessesResponse,
+)
 
 LEVEL_LABELS = {
     "puerta_osm": "Puerta (OpenStreetMap)",
@@ -25,33 +31,82 @@ LEVEL_LABELS = {
 PRECISION = list(LEVEL_LABELS)  # most precise first
 
 
+def _business_out(r: BusinessRegistry, owners: dict[str, str]) -> BusinessOut:
+    return BusinessOut(
+        ruc=r.ruc,
+        name=r.name,
+        owner_name=r.owner_name or owners.get(r.ruc),
+        owner_source="sunat" if r.owner_name else ("campo" if r.ruc in owners else None),
+        is_natural_person=r.is_natural_person,
+        address=r.address,
+        district=r.district,
+        geocode_level=r.geocode_level,
+        lat=r.lat,
+        lng=r.lng,
+    )
+
+
+def _district(db: Session, h3: str) -> str | None:
+    return db.scalar(select(Cell.district).where(Cell.h3 == h3))
+
+
+def _unplaced(district: str | None):
+    return (BusinessRegistry.geocode_level == "sin_ubicar") & (
+        BusinessRegistry.district == district
+    )
+
+
 def zone_businesses(db: Session, h3: str) -> BusinessesResponse:
     rows = db.scalars(select(BusinessRegistry).where(BusinessRegistry.h3 == h3)).all()
     rows = sorted(rows, key=lambda r: (PRECISION.index(r.geocode_level), r.name))
     field = field_businesses(db, h3)
     owners = {f.ruc: f.owner_name for f in reversed(field) if f.ruc and f.owner_name}
     owners |= _field_owners(db, [r.ruc for r in rows if not r.owner_name])
+    district = _district(db, h3)
+    unplaced = db.scalar(select(func.count()).where(_unplaced(district))) if district else 0
     return BusinessesResponse(
         h3=h3,
         total=len(rows),
         by_level=dict(Counter(r.geocode_level for r in rows)),
         field=field,
-        businesses=[
-            BusinessOut(
-                ruc=r.ruc,
-                name=r.name,
-                owner_name=r.owner_name or owners.get(r.ruc),
-                owner_source="sunat" if r.owner_name else ("campo" if r.ruc in owners else None),
-                is_natural_person=r.is_natural_person,
-                address=r.address,
-                district=r.district,
-                geocode_level=r.geocode_level,
-                lat=r.lat,
-                lng=r.lng,
-            )
-            for r in rows
-        ],
+        district=district,
+        unplaced_in_district=unplaced or 0,
+        businesses=[_business_out(r, owners) for r in rows],
     )
+
+
+def district_unplaced(db: Session, h3: str) -> UnplacedBusinessesResponse:
+    """The zone's district businesses that OSM could not place: they may be anywhere in it."""
+    cell = db.get(Cell, h3)
+    if cell is None:
+        raise HTTPException(404, "Zona no encontrada")
+    district = cell.district
+    rows = (
+        db.scalars(
+            select(BusinessRegistry).where(_unplaced(district)).order_by(BusinessRegistry.name)
+        ).all()
+        if district
+        else []
+    )
+    owners = _field_owners(db, [r.ruc for r in rows if not r.owner_name])
+    return UnplacedBusinessesResponse(
+        district=district,
+        total=len(rows),
+        businesses=[_business_out(r, owners) for r in rows],
+    )
+
+
+def unplaced_to_csv(data: UnplacedBusinessesResponse) -> str:
+    out = io.StringIO()
+    writer = csv.writer(out, delimiter=";")
+    out.write(
+        f"# Negocios activos de {data.district or 'este distrito'} (padrón RUC de SUNAT) cuya "
+        "dirección no se pudo ubicar en el mapa.\n"
+    )
+    writer.writerow(["RUC", "Nombre o razón social", "Dueño", "Fuente del dueño", "Dirección"])
+    for b in data.businesses:
+        writer.writerow([b.ruc, b.name, b.owner_name or "", b.owner_source or "", b.address])
+    return out.getvalue()
 
 
 def _field_owners(db: Session, rucs: list[str]) -> dict[str, str]:

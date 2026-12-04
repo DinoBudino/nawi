@@ -1,45 +1,63 @@
 import { PathLayer } from '@deck.gl/layers'
-import { cellToBoundary } from 'h3-js'
 
 const LAP_MS = 2800
-const FRAME_MS = 1000 / 24
+const GRADIENT_STEPS = 16
+type BorderPath = { path: [number, number][]; color: [number, number, number, number]; width: number }
 
-/** A short highlight travels around the selected H3 cell without rebuilding the other map layers. */
-export function animateSelectionBorder(h3: string, dark: boolean, draw: (layer: PathLayer<{ path: [number, number][] }>) => void) {
-  const ring = cellToBoundary(h3, true)
+/** A colored segment travels around the selected zone's outline (clipped at the coast) without a fixed outline. */
+export function animateSelectionBorder(
+  ring: [number, number][],
+  color: [number, number, number, number],
+  draw: (layer: PathLayer<BorderPath>) => void,
+) {
   const pointAt = (position: number): [number, number] => {
     const index = Math.floor(position)
     const fraction = position - index
-    const from = ring[index % ring.length]
-    const to = ring[(index + 1) % ring.length]
+    const edge = ((index % ring.length) + ring.length) % ring.length
+    const from = ring[edge]
+    const to = ring[(edge + 1) % ring.length]
     return [from[0] + (to[0] - from[0]) * fraction, from[1] + (to[1] - from[1]) * fraction]
   }
   const started = performance.now()
   let frame = 0
-  let lastDraw = -Infinity
+  const pathBetween = (from: number, to: number): [number, number][] => {
+    const path = [pointAt(from)]
+    for (let edge = Math.floor(from) + 1; edge < to; edge++) path.push(pointAt(edge))
+    path.push(pointAt(to))
+    return path
+  }
 
   const tick = (now: number) => {
-    if (now - lastDraw >= FRAME_MS) {
-      const start = (((now - started) % LAP_MS) / LAP_MS) * ring.length
-      const end = start + 0.85
-      const path = [pointAt(start)]
-      for (let edge = Math.floor(start) + 1; edge < end; edge++) path.push(pointAt(edge))
-      path.push(pointAt(end))
-      draw(new PathLayer<{ path: [number, number][] }>({
-        id: 'selected-border-sweep',
-        data: [{ path }],
-        getPath: (item) => item.path,
-        getColor: dark ? [255, 255, 255, 235] : [214, 42, 32, 235],
-        getWidth: 3,
-        widthUnits: 'pixels',
-        capRounded: true,
-        jointRounded: true,
-        pickable: false,
-      }))
-      lastDraw = now
-    }
+    const start = ((Math.max(0, now - started) % LAP_MS) / LAP_MS) * ring.length
+    const length = 1.2
+    const gradient: BorderPath[] = Array.from({ length: GRADIENT_STEPS }, (_, step) => {
+      const from = start + (length * step) / GRADIENT_STEPS
+      const to = start + (length * (step + 1)) / GRADIENT_STEPS
+      const progress = (step + 1) / GRADIENT_STEPS
+      const shade = 0.65 + 0.35 * progress
+      return {
+        path: pathBetween(from, to),
+        color: [
+          Math.round(color[0] * shade),
+          Math.round(color[1] * shade),
+          Math.round(color[2] * shade),
+          Math.round(50 + 205 * progress),
+        ],
+        width: 5,
+      }
+    })
+    draw(new PathLayer<BorderPath>({
+      id: 'selected-border-sweep',
+      data: gradient,
+      getPath: (item) => item.path,
+      getColor: (item) => item.color,
+      getWidth: (item) => item.width,
+      widthUnits: 'pixels',
+      jointRounded: true,
+      pickable: false,
+    }))
     frame = requestAnimationFrame(tick)
   }
-  frame = requestAnimationFrame(tick)
+  tick(started)
   return () => cancelAnimationFrame(frame)
 }

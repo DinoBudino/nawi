@@ -1,5 +1,6 @@
 import type {
   BusinessesResponse,
+  UnplacedBusinessesResponse,
   FieldBusiness,
   FieldBusinessIn,
   Activity,
@@ -20,6 +21,8 @@ import type {
   ProgressResponse,
   ProspectDetailResponse,
   ProspectsResponse,
+  RankingPage,
+  RankingPageQuery,
   User,
   ZoneDetailResponse,
   ZoneFilters,
@@ -75,6 +78,8 @@ function query(params: Record<string, QueryValue | QueryValue[]>): string {
 // Requests go to /api/*; Vite proxies them to the Python API in development.
 export const api = {
   zones: (filters: ZoneFilters = {}) => request<ZonesResponse>(`/api/zones${query(filters)}`),
+  ranking: (params: RankingPageQuery & { offset: number; page_size: number }) =>
+    request<RankingPage>('/api/zones/ranking', json('POST', params)),
   zone: (h3: string, inclusionWeight?: number, branch?: string | null) =>
     request<ZoneDetailResponse>(
       `/api/zones/${encodeURIComponent(h3)}${query({ inclusion_weight: inclusionWeight, branch })}`,
@@ -120,6 +125,8 @@ export const api = {
   unassign: (id: number) => request<void>(`/api/assignments/${id}`, { method: 'DELETE' }),
   progress: (period?: string | null) => request<ProgressResponse>(`/api/progress${query({ period })}`),
   zoneBusinesses: (h3: string) => request<BusinessesResponse>(`/api/zones/${encodeURIComponent(h3)}/businesses`),
+  unplacedBusinesses: (h3: string) =>
+    request<UnplacedBusinessesResponse>(`/api/zones/${encodeURIComponent(h3)}/unplaced-businesses`),
   recordFieldBusiness: (h3: string, body: FieldBusinessIn) =>
     request<FieldBusiness>(`/api/zones/${encodeURIComponent(h3)}/field-businesses`, json('POST', body)),
   deleteFieldBusiness: (id: number) => request<void>(`/api/zones/field-businesses/${id}`, { method: 'DELETE' }),

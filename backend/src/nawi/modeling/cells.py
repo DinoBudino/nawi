@@ -15,13 +15,18 @@ import geopandas as gpd
 import h3
 import numpy as np
 import pandas as pd
+import shapely
 
 from nawi.geo.branches import TRUJILLO_BRANCHES
+from nawi.geo.grid import to_polygon
 from nawi.geo.roads import RoadGraph
 from nawi.modeling.scoring import financial_access
 
 PROVINCE = "TRUJILLO"
 MIN_POPULATION = 100  # cells with fewer people are desert, sea or farmland
+MIN_LAND_KM2 = 0.05  # as for districts: a sliver of land must not make density explode
+FULL_LAND = 0.98  # a cell with less land than this is drawn clipped at the coast
+OUTLINE_TOLERANCE = 0.00003  # degrees (~3 m): simplify the clipped outline
 DETOUR = 1.35  # road distance / straight-line distance
 URBAN_KMH = 20.0  # effective speed in city traffic
 COMPETITION_KM = 1.0
@@ -45,6 +50,27 @@ def _to_cell(df: pd.DataFrame, resolution: int) -> pd.Series:
         [h3.latlng_to_cell(lat, lng, resolution) for lat, lng in zip(df.lat, df.lng, strict=True)],
         index=df.index,
     )
+
+
+def _land(cell: str, land) -> tuple[float, list[list[float]] | None]:
+    """Share of the hexagon on land, and its outline clipped at the coast when it matters.
+
+    The outline is (lng, lat) pairs of the largest land piece; None for an inland cell, which
+    is drawn as its plain hexagon.
+    """
+    hexagon = to_polygon(cell)  # (lng, lat)
+    if shapely.contains(land, hexagon):
+        return 1.0, None
+    piece = shapely.intersection(hexagon, land)
+    share = piece.area / hexagon.area
+    if share >= FULL_LAND or piece.is_empty:
+        return share, None
+    polygons = [g for g in getattr(piece, "geoms", [piece]) if g.geom_type == "Polygon"]
+    largest = max(polygons, key=lambda g: g.area, default=None)
+    if largest is None:
+        return share, None
+    ring = largest.simplify(OUTLINE_TOLERANCE).exterior.coords[:-1]
+    return share, [[round(x, 6), round(y, 6)] for x, y in ring]
 
 
 def _points(df: pd.DataFrame) -> gpd.GeoDataFrame:
@@ -116,7 +142,14 @@ def build_cells(
     cells = cells[cells["population"] >= MIN_POPULATION].copy()
     centers = np.array([h3.cell_to_latlng(c) for c in cells["h3"]])
     cells["lat"], cells["lng"] = centers[:, 0], centers[:, 1]
-    cells["area_km2"] = [h3.cell_area(c, unit="km^2") for c in cells["h3"]]
+    # Density counts land only: a coastal hexagon is partly sea (Buenos Aires, Huanchaco).
+    land = shapely.union_all(province.geometry.to_numpy())
+    shapely.prepare(land)
+    cells["land_share"], cells["outline"] = zip(*(_land(c, land) for c in cells["h3"]), strict=True)
+    cells["area_km2"] = [
+        max(h3.cell_area(c, unit="km^2") * share, MIN_LAND_KM2)
+        for c, share in zip(cells["h3"], cells["land_share"], strict=True)
+    ]
 
     # Access: nearest Caja Trujillo branch.
     blat = np.array([b.lat for b in TRUJILLO_BRANCHES])

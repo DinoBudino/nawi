@@ -20,7 +20,7 @@ from __future__ import annotations
 import difflib
 import math
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -40,6 +40,133 @@ SHORT_STREET_M = 1_500  # a street midpoint is a fair guess only for short stree
 MAX_STREET_TO_ZONE_M = 1_200  # farther than this, the street is another one with that name
 ZONE_FROM_STREETS_M = 400  # streets of one urbanización must meet within this distance
 DOOR_MATCH_M = 300  # an OSM shop with the same name this close is the business itself
+# Fuzzy door match: words that say what a business is, not which one it is. A shop's name
+# counts only if its remaining words are in the SUNAT name and one of them is rare in the
+# registry (a brand, not a surname): «GRUPO OTIPLAST E.I.R.L.» ~ «Otiplast».
+NAME_FILLER = set(
+    [
+        "de",
+        "del",
+        "la",
+        "el",
+        "los",
+        "las",
+        "y",
+        "e",
+        "sac",
+        "srl",
+        "eirl",
+        "sa",
+        "s",
+        "a",
+        "c",
+        "r",
+        "l",
+        "empresa",
+        "negocios",
+        "inversiones",
+        "servicios",
+        "corporacion",
+        "grupo",
+        "comercial",
+        "multiservicios",
+        "instituto",
+        "colegio",
+        "parroquia",
+        "asociacion",
+        "vivienda",
+        "centro",
+        "educacion",
+        "superior",
+        "tecnologico",
+        "municipalidad",
+        "distrital",
+        "provincial",
+        "gerencia",
+        "regional",
+        "gobierno",
+        "importaciones",
+        "peru",
+        "trujillo",
+        "libertad",
+        "san",
+        "santa",
+        "santo",
+        "sede",
+        "central",
+        "clinica",
+        "clinico",
+        "botica",
+        "farmacia",
+        "restaurant",
+        "restaurante",
+        "hotel",
+        "tienda",
+        "bodega",
+        "laboratorio",
+        "repuestos",
+        "servicio",
+        "tecnico",
+        "novedades",
+        "transportes",
+        "agencia",
+        "viajes",
+        "turismo",
+        "universidad",
+        "privada",
+        "educativa",
+        "institucion",
+        "ugel",
+        "gestion",
+        "local",
+        "comercio",
+        "produccion",
+        "lubricantes",
+        "vidrieria",
+        "construcciones",
+        "asociados",
+        "estudio",
+        "juridico",
+        "abogados",
+        "libreria",
+        "bazar",
+        "escuela",
+        "camara",
+        "ferreteria",
+        "distribuidora",
+        "representaciones",
+        "comercializadora",
+        "automotriz",
+        "import",
+        "export",
+        "group",
+        "hnos",
+        "industria",
+        "industrias",
+        "industrial",
+        "integral",
+        "integrales",
+        "virgen",
+        "puerta",
+        "nuevo",
+        "nueva",
+        "villa",
+        "mar",
+        "motors",
+        "service",
+        "tours",
+        "talentos",
+        "maquinarias",
+        "industriales",
+        "llantas",
+        "ingenieria",
+        "optica",
+        "unidad",
+        "esperanza",
+    ]
+)
+RARE_NAME_WORD = 3  # in at most this many registry names
+SPELLING_WORD_RATIO = 0.85  # «proteino» ~ «proteina», words of 6+ letters only
 DISTRICT_TOLERANCE_M = 250
 NEIGHBOUR_ZONE_M = 2_000  # SUNAT keeps old ubigeos (Alto Trujillo was part of El Porvenir)
 PLAZA_DE_ARMAS = (-79.02988, -8.11176)  # lng, lat
@@ -384,6 +511,65 @@ def infer_zones(index: OsmIndex, zone_streets: dict[tuple[str, str], set[str]]) 
 
 
 LANDMARK_CLUSTER_M = 600  # landmarks named after one zone must lie together
+
+
+def name_words(key: str) -> set[str]:
+    """The words of a business key that tell one business from another."""
+    return {w for w in key.split() if len(w) > 2 and w not in NAME_FILLER}
+
+
+def name_frequency(keys: Iterable[str]) -> Counter[str]:
+    """In how many registry names each word appears."""
+    return Counter(w for key in keys for w in set(key.split()))
+
+
+def _same_word(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    return min(len(a), len(b)) >= 6 and (
+        difflib.SequenceMatcher(None, a, b).ratio() >= SPELLING_WORD_RATIO
+    )
+
+
+def same_business(registry_key: str, shop_key: str, frequency: Counter[str]) -> bool:
+    """Whether an OSM shop name is a short form of a SUNAT name (see ``NAME_FILLER``)."""
+    ours, theirs = name_words(registry_key), name_words(shop_key)
+    shared = ours & theirs
+    if not any(frequency[w] <= RARE_NAME_WORD for w in shared):
+        return False
+    if len(theirs) == 1:
+        return theirs == ours and len(next(iter(theirs))) >= 6
+    return all(w in shared or any(_same_word(w, o) for o in ours - shared) for w in theirs)
+
+
+def fuzzy_doors(
+    index: OsmIndex, rows: list[tuple[str, float | None, float | None]]
+) -> dict[int, Point]:
+    """Row → OSM shop for businesses whose name is a fuzzy match of one shop nearby.
+
+    ``rows`` are (business key, lng, lat) of businesses already placed. A business with two
+    candidate shops, or a shop claimed by two businesses, is left as it was.
+    """
+    shops = [(key, p) for key, points in index.shops.items() for p in points]
+    if not shops:
+        return {}
+    tree = STRtree([p for _, p in shops])
+    frequency = name_frequency(key for key, _, _ in rows)
+    claims: dict[int, int] = {}
+    for i, (key, lng, lat) in enumerate(rows):
+        if lng is None or lat is None or len(key) < 6:
+            continue
+        point = Point(to_xy(lng, lat))
+        near = tree.query(point.buffer(DOOR_MATCH_M))
+        hits = [
+            j for j in near
+            if shops[j][1].distance(point) <= DOOR_MATCH_M
+            and same_business(key, shops[j][0], frequency)
+        ]  # fmt: skip
+        if len(hits) == 1:
+            claims[i] = int(hits[0])
+    taken = Counter(claims.values())
+    return {i: shops[j][1] for i, j in claims.items() if taken[j] == 1}
 
 
 def landmark_points(landmarks_osm: dict) -> list[tuple[str, Point]]:

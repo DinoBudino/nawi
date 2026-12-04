@@ -55,6 +55,7 @@ def _to_record(row: Any) -> ZoneRecord:
         growth_score=float(p.growth_score or 0),
         inclusion_score=float(p.inclusion_score or 0),
         territory=extra.get("nearest_branch"),
+        outline=extra.get("outline"),
         minutes_by_branch=extra.get("minutes_by_branch"),
     )
 

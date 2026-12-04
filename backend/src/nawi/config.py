@@ -11,7 +11,7 @@ from nawi.paths import REPO_ROOT
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
 
-    database_url: str = "postgresql+psycopg://nawi:nawi_local@localhost:5432/nawi"
+    database_url: str = "postgresql+psycopg://nawi:nawi_local@localhost:55432/nawi"
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
     cors_origins: str = "http://localhost:5173"
