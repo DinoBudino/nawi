@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { initials, PILOT_BRANCH, SCOPE, useSession } from '../session'
 import type { Theme } from '../theme'
-import { BookIcon, ChatIcon, ChevronIcon, MapIcon, MoonIcon, PotentialIcon, StoreIcon, SunIcon } from './icons'
+import { BookIcon, ChatIcon, ChevronIcon, MapIcon, MoonIcon, PortfolioIcon, PotentialIcon, ProgressIcon, StoreIcon, SunIcon, TeamIcon } from './icons'
 import { NawiLogo } from './NawiLogo'
 
 export type NavItem = { id: string; label: string }
@@ -9,7 +9,10 @@ export type NavItem = { id: string; label: string }
 let previousIndicator: { left: number; width: number } | null = null
 
 function navIcon(id: string) {
-  if (id === 'mapa') return <MapIcon size={16} />
+  if (id === 'mapa' || id === 'zonas') return <MapIcon size={16} />
+  if (id === 'cartera') return <PortfolioIcon size={16} />
+  if (id === 'avance' || id === 'equipo') return <ProgressIcon size={16} />
+  if (id === 'asignaciones') return <TeamIcon size={16} />
   if (id === 'tiendas') return <StoreIcon size={16} />
   if (id === 'potenciales') return <PotentialIcon size={16} />
   return null

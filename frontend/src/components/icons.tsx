@@ -44,6 +44,23 @@ export const MapIcon = icon(
     <path d="M9 3.5v15M15 5.5v15" />
   </>,
 )
+export const PortfolioIcon = icon(
+  <>
+    <rect x="3.5" y="6" width="17" height="14" rx="2" />
+    <path d="M7 6V4.5A1.5 1.5 0 0 1 8.5 3h7A1.5 1.5 0 0 1 17 4.5V6M3.5 11h17M10 11v2h4v-2" />
+  </>,
+)
+export const ProgressIcon = icon(
+  <>
+    <path d="M4 20h16M6 16v-4h3v4M11 16V9h3v7M16 16V5h3v11" />
+  </>,
+)
+export const TeamIcon = icon(
+  <>
+    <circle cx="9" cy="8" r="2.5" />
+    <path d="M3.5 19v-2a5.5 5.5 0 0 1 11 0v2ZM16 5.5a2.5 2.5 0 0 1 0 5M17 13a5 5 0 0 1 3.5 4.8V19" />
+  </>,
+)
 export const PotentialIcon = icon(
   <>
     <path d="M4 19h16M6 16l4-5 3 2 5-7" />
