@@ -104,7 +104,9 @@ def _assignees(session, scope: Scope) -> dict[str, str]:
         else:
             continue
         # The zonal head sees every tienda: team names repeat across them ("Equipo A").
-        out[row.h3] = f"{who} (tienda {row.branch})" if scope.role == "jefe_zonal" else who
+        label = f"{who} (tienda {row.branch})" if scope.role == "jefe_zonal" else who
+        # A zone may be worked by several advisors or teams at once: name them all.
+        out[row.h3] = f"{out[row.h3]}, {label}" if row.h3 in out else label
     return out
 
 

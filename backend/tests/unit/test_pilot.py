@@ -176,3 +176,25 @@ def test_seeded_assignments_are_zones_the_tienda_can_see(cells, advisors):
         zone = by_h3.loc[a["h3"]]
         assert zone["minutes_by_branch"][a["branch"]] <= SCOPE_MINUTES
         assert zone["certainty"] >= RELIABLE_CERTAINTY
+
+
+def test_seed_hands_one_zone_to_one_team_and_leaves_the_rest_free(cells, advisors):
+    """The demo starts almost empty: one team, one zone, a real period and its own progress,
+    made of activities with its clients and with the businesses of its zone."""
+    as_of = date(2026, 12, 3)
+    if not any(a.team_id for a in advisors if a.branch == PILOT_BRANCH):
+        pytest.skip("fixture has no pilot team")
+    businesses = pd.DataFrame({"ruc": [f"20{i:09d}" for i in range(len(cells))], "h3": cells["h3"]})
+    data = generate(cells, advisors, 13_465.0, as_of, seed=42, businesses=businesses)
+    (only,) = data.assignments
+    assert only["team_id"] is not None and only["advisor_id"] is None
+    assert only["starts_on"] <= as_of <= only["ends_on"] < date(2027, 12, 31)
+    team = {a.id for a in advisors if a.branch == PILOT_BRANCH and a.team_id == only["team_id"]}
+    assert data.activities and {a["advisor_id"] for a in data.activities} <= team
+    zone_rucs = set(businesses.loc[businesses["h3"] == only["h3"], "ruc"])
+    on_businesses = [a for a in data.activities if a["ruc"]]
+    assert on_businesses and all(a["dni"] is None for a in on_businesses)
+    assert {a["ruc"] for a in on_businesses} <= zone_rucs
+    assert {a["h3"] for a in on_businesses} == {only["h3"]}
+    clients = {c["dni"] for c in data.clients}
+    assert {a["dni"] for a in data.activities if a["dni"]} <= clients  # no RCC prospects

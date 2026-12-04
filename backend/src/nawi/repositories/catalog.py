@@ -43,6 +43,7 @@ def _to_item(row: CatalogItemRow) -> CatalogItem:
         id=row.id,
         kind=row.kind,  # type: ignore[arg-type]
         name=row.name,
+        action=row.action,
         description=row.description,
         criteria=row.criteria,  # type: ignore[arg-type]
         priority=row.priority,

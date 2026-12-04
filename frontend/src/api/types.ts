@@ -178,6 +178,8 @@ export type Criterion = { field: CriterionField; op: '>=' | '<='; value: number 
 export type CatalogItemIn = {
   kind: CatalogKind
   name: string
+  /** A product's capture action (one per product); always null for an action alone. */
+  action?: string | null
   description: string
   criteria: Criterion[]
   priority: number
@@ -273,10 +275,17 @@ export type RccDebt = {
   period: string
 }
 
+/** Own client, RCC prospect, or business of a zone assigned to the advisor or their team. */
+export type ActivityOrigin = 'cartera' | 'prospecto' | 'zona'
+
 export type Activity = {
   id: number
-  dni: string
+  dni: string | null
+  /** A business of an assigned zone (then `dni` is empty). */
+  ruc: string | null
+  /** The person's name, or the business's. */
   person_name: string | null
+  origin: ActivityOrigin
   advisor_id: number
   advisor_name: string | null
   at: string
@@ -287,8 +296,10 @@ export type Activity = {
   is_synthetic: boolean
 }
 
+/** About a person (`dni`) or a business of an assigned zone (`ruc`): exactly one. */
 export type ActivityIn = {
-  dni: string
+  dni?: string | null
+  ruc?: string | null
   channel: Channel
   result: ActivityResult
   amount?: number | null
@@ -396,17 +407,42 @@ export type Business = {
   geocode_level: GeocodeLevel
   lat: number | null
   lng: number | null
+  /** The latest activity recorded with it, so the team does not repeat a visit. */
+  last_activity?: BusinessLastActivity | null
+}
+
+export type BusinessLastActivity = {
+  advisor_name: string | null
+  result: ActivityResult
+  at: string
+  count: number
+}
+
+/** How the zone card's business estimate adds up. */
+export type BusinessesEstimate = {
+  estimate: number
+  /** Placed in the zone by door or street. */
+  located: number
+  /** Share of those placed only at an urbanización centre, here or in a neighbouring zone. */
+  approximate: number
+  /** Share of the district's unplaced businesses, spread by buildings. */
+  unplaced: number
+  /** OpenStreetMap businesses counted on top. */
+  osm: number
 }
 
 export type BusinessesResponse = {
   h3: string
   total: number
   by_level: Partial<Record<GeocodeLevel, number>>
+  estimate?: BusinessesEstimate | null
   businesses: Business[]
   field: FieldBusiness[]
   district: string | null
   /** Businesses of the district whose address could not be placed: they may be in this zone. */
   unplaced_in_district: number
+  /** The viewer (an advisor of the zone or of its team) may record activities here. */
+  can_record?: boolean
 }
 
 export type UnplacedBusinessesResponse = {

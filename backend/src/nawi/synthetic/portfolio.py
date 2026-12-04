@@ -54,6 +54,8 @@ RESULT_SHARES = {
     "rechazado": 0.07,
 }
 HISTORY_DAYS = 14
+CLIENT_SHARE = 0.35  # of the seeded team's activities, the share with its own clients
+ASSIGNMENT_DAYS_AHEAD = 14  # the seeded assignment runs two more weeks from the seed date
 ASSIGN_MINUTES = 20  # leaders hand out profitable zones this close to their branch
 LIMA = timezone(timedelta(hours=-5))
 
@@ -207,8 +209,12 @@ def generate(
     ticket: float,
     as_of: date,
     seed: int = 42,
+    businesses: pd.DataFrame | None = None,
 ) -> SyntheticData:
     """Build every synthetic row.
+
+    `businesses` (ruc, h3): SUNAT businesses on the map; the assigned team's history mixes
+    activities with its own clients and with the businesses of its zone.
 
     `cells` needs: h3, lat, lng, population, served, gap, is_profitable, nearest_branch,
     sede2 (bool: a Sede 2 branch within ASSIGN_MINUTES), pilot_minutes (to the pilot branch) and
@@ -295,32 +301,33 @@ def generate(
             )
             debts.extend(_other_debts(rng, dni, ticket, period, int(rng.integers(1, 4))))
 
-    # ── zones handed out by each leader, goals and two weeks of activity ──
-    by_branch: dict[str, list[Advisor]] = {}
-    for a in advisors:
-        by_branch.setdefault(a.branch, []).append(a)
+    # ── one zone handed to one team, goals and two weeks of that team's activity ──
+    # The demo starts almost empty: a single team of the pilot tienda works one zone (with its
+    # history, so progress is not blank) and every other advisor is free to be assigned live.
+    pilot_team = [a for a in advisors if a.branch == PILOT_BRANCH and a.team_id is not None]
+    pilot_team = [a for a in pilot_team if a.team_id == pilot_team[0].team_id] if pilot_team else []
     assignments: list[dict] = []
-    taken_zones: set[str] = set()
-    for branch, team in by_branch.items():
+    if pilot_team:
         # Only zones the leader and the advisor can see on their map (same rule as the API).
-        minutes = cells["minutes_by_branch"].map(lambda m, b=branch: (m or {}).get(b, 999))
+        minutes = cells["minutes_by_branch"].map(lambda m: (m or {}).get(PILOT_BRANCH, 999))
         reliable = cells["certainty"] >= RELIABLE_CERTAINTY if "certainty" in cells else True
-        candidates = cells[
-            (minutes <= SCOPE_MINUTES)
-            & reliable
-            & cells["is_profitable"]
-            & ~cells["h3"].isin(taken_zones)
-        ]
-        top = candidates.sort_values("gap", ascending=False).head(2 + len(team))
-        taken_zones.update(top["h3"])
-        for j, h3 in enumerate(top["h3"]):
-            first = team[0]
-            row = {"h3": h3, "branch": branch, "assigned_by": first.leader_id, "active": True}
-            if j < 2 and first.team_id is not None:
-                row |= {"team_id": first.team_id, "advisor_id": None}
-            else:
-                row |= {"team_id": None, "advisor_id": team[(j - 2) % len(team)].id}
-            assignments.append(row)
+        candidates = cells[(minutes <= SCOPE_MINUTES) & reliable & cells["is_profitable"]]
+        if len(candidates):
+            first = pilot_team[0]
+            assignments.append(
+                {
+                    "h3": candidates.sort_values("gap", ascending=False)["h3"].iloc[0],
+                    "branch": PILOT_BRANCH,
+                    "assigned_by": first.leader_id,
+                    "active": True,
+                    "team_id": first.team_id,
+                    "advisor_id": None,
+                    # A real period, so the rest of the month is free to plan.
+                    "starts_on": as_of - timedelta(days=HISTORY_DAYS),
+                    "ends_on": as_of + timedelta(days=ASSIGNMENT_DAYS_AHEAD),
+                }
+            )
+    working = {a.id for a in pilot_team} if assignments else set()
 
     goals = [
         {
@@ -334,32 +341,33 @@ def generate(
     ]
 
     person_cell = {d["dni"]: d["h3"] for d in debtors}
-    reach = {  # branches within ASSIGN_MINUTES of each zone
-        h3: {b for b, m in (minutes or {}).items() if m <= ASSIGN_MINUTES}
-        for h3, minutes in zip(cells["h3"], cells["minutes_by_branch"], strict=True)
-    }
-    prospects_by_branch: dict[str, list[str]] = {}
-    client_dnis = {c["dni"] for c in clients}
-    for d in debtors:
-        if d["dni"] not in client_dnis:
-            for branch in reach.get(d["h3"], ()):
-                prospects_by_branch.setdefault(branch, []).append(d["dni"])
     own_clients: dict[int, list[str]] = {}
     for c in clients:
         own_clients.setdefault(c["advisor_id"], []).append(c["dni"])
+    # Advisors only see their own clients and the businesses of their zone (not RCC prospects).
+    zone_rucs: list[str] = []
+    if assignments and businesses is not None and len(businesses):
+        in_zone = businesses[businesses["h3"] == assignments[0]["h3"]]
+        zone_rucs = sorted(in_zone["ruc"].astype(str))
+    ruc_cell = {r: assignments[0]["h3"] for r in zone_rucs}
 
     activities: list[dict] = []
     results, shares = list(RESULT_SHARES), list(RESULT_SHARES.values())
     for a in advisors:
-        pool = prospects_by_branch.get(a.branch, []) + own_clients.get(a.id, [])
-        if not pool:
+        if a.id not in working:  # the others start at zero
+            continue
+        mine = own_clients.get(a.id, [])
+        if not mine and not zone_rucs:
             continue
         for back in range(HISTORY_DAYS, 0, -1):
             day = as_of - timedelta(days=back)
             if day.weekday() == 6:  # no field work on Sundays
                 continue
             for _ in range(int(rng.poisson(5))):
-                dni = str(rng.choice(pool))
+                # Roughly a third with their clients, the rest canvassing the zone.
+                use_client = bool(mine) and (not zone_rucs or rng.random() < CLIENT_SHARE)
+                dni = str(rng.choice(mine)) if use_client else None
+                ruc = None if use_client else str(rng.choice(zone_rucs))
                 result = str(rng.choice(results, p=shares))
                 at = datetime.combine(
                     day, time(int(rng.integers(9, 18)), int(rng.integers(0, 60))), LIMA
@@ -372,13 +380,14 @@ def generate(
                 activities.append(
                     {
                         "dni": dni,
+                        "ruc": ruc,
                         "advisor_id": a.id,
                         "at": at,
                         "channel": str(rng.choice(CHANNELS, p=[0.5, 0.3, 0.2])),
                         "result": result,
                         "amount": amount,
                         "notes": None,
-                        "h3": person_cell.get(dni),
+                        "h3": person_cell.get(dni) if dni else ruc_cell[ruc],
                         "is_synthetic": True,
                     }
                 )

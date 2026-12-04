@@ -11,9 +11,18 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from nawi.auth.scope import Scope
-from nawi.db.models import BusinessRegistry, Cell, FieldBusiness, User
+from nawi.db.models import (
+    BusinessRegistry,
+    Cell,
+    CellFeatures,
+    ClientActivity,
+    FieldBusiness,
+    User,
+)
 from nawi.schemas import (
+    BusinessesEstimate,
     BusinessesResponse,
+    BusinessLastActivity,
     BusinessOut,
     FieldBusinessIn,
     FieldBusinessOut,
@@ -31,8 +40,13 @@ LEVEL_LABELS = {
 PRECISION = list(LEVEL_LABELS)  # most precise first
 
 
-def _business_out(r: BusinessRegistry, owners: dict[str, str]) -> BusinessOut:
+def _business_out(
+    r: BusinessRegistry,
+    owners: dict[str, str],
+    last: dict[str, BusinessLastActivity] | None = None,
+) -> BusinessOut:
     return BusinessOut(
+        last_activity=(last or {}).get(r.ruc),
         ruc=r.ruc,
         name=r.name,
         owner_name=r.owner_name or owners.get(r.ruc),
@@ -56,7 +70,63 @@ def _unplaced(district: str | None):
     )
 
 
-def zone_businesses(db: Session, h3: str) -> BusinessesResponse:
+def _approximate_share(db: Session, h3: str) -> float:
+    """Businesses placed only at an urbanización centre, shared by a cell and its neighbours.
+
+    Mirrors `modeling.cells.spread_by_location`: each one counts 1/n for every known cell
+    of the ring around the cell its centre fell in.
+    """
+    near = list(h3lib.grid_disk(h3, 1))
+    known = set(db.scalars(select(Cell.h3).where(Cell.h3.in_(h3lib.grid_disk(h3, 2)))))
+    counts = db.execute(
+        select(BusinessRegistry.h3, func.count())
+        .where(BusinessRegistry.geocode_level == "urbanizacion", BusinessRegistry.h3.in_(near))
+        .group_by(BusinessRegistry.h3)
+    ).all()
+    share = 0.0
+    for cell, count in counts:
+        ring = [c for c in h3lib.grid_disk(cell, 1) if c in known]
+        if h3 in ring:
+            share += count / len(ring)
+    return share
+
+
+def _estimate(db: Session, h3: str, located: int) -> BusinessesEstimate | None:
+    features = db.get(CellFeatures, h3)
+    if features is None or features.businesses is None:
+        return None
+    extra = features.extra or {}
+    osm = round(float(extra.get("osm_businesses") or 0))
+    taxpayers = float(extra.get("taxpayers") or features.businesses - osm)
+    approximate = _approximate_share(db, h3)
+    return BusinessesEstimate(
+        estimate=features.businesses,
+        located=located,
+        approximate=round(approximate, 1),
+        # The rest of the SUNAT figure: the district's unplaced businesses, by buildings.
+        unplaced=round(max(0.0, taxpayers - located - approximate), 1),
+        osm=osm,
+    )
+
+
+def _last_activities(db: Session, h3: str) -> dict[str, BusinessLastActivity]:
+    """The latest activity (and how many) recorded with each business of the zone."""
+    rows = db.execute(
+        select(ClientActivity, User.full_name)
+        .join(User, User.id == ClientActivity.advisor_id)
+        .where(ClientActivity.h3 == h3, ClientActivity.ruc.is_not(None))
+        .order_by(ClientActivity.at)
+    ).all()
+    counts = Counter(a.ruc for a, _ in rows)
+    return {
+        a.ruc: BusinessLastActivity(
+            advisor_name=name, result=a.result, at=a.at, count=counts[a.ruc]
+        )
+        for a, name in rows  # ordered by date: the latest one wins
+    }
+
+
+def zone_businesses(db: Session, h3: str, can_record: bool = False) -> BusinessesResponse:
     rows = db.scalars(select(BusinessRegistry).where(BusinessRegistry.h3 == h3)).all()
     rows = sorted(rows, key=lambda r: (PRECISION.index(r.geocode_level), r.name))
     field = field_businesses(db, h3)
@@ -64,14 +134,19 @@ def zone_businesses(db: Session, h3: str) -> BusinessesResponse:
     owners |= _field_owners(db, [r.ruc for r in rows if not r.owner_name])
     district = _district(db, h3)
     unplaced = db.scalar(select(func.count()).where(_unplaced(district))) if district else 0
+    last = _last_activities(db, h3)
     return BusinessesResponse(
         h3=h3,
         total=len(rows),
         by_level=dict(Counter(r.geocode_level for r in rows)),
+        estimate=_estimate(
+            db, h3, sum(r.geocode_level not in ("urbanizacion", "sin_ubicar") for r in rows)
+        ),
         field=field,
         district=district,
         unplaced_in_district=unplaced or 0,
-        businesses=[_business_out(r, owners) for r in rows],
+        can_record=can_record,
+        businesses=[_business_out(r, owners, last) for r in rows],
     )
 
 

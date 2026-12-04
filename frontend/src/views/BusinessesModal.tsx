@@ -1,11 +1,13 @@
 import { cellToBoundary } from 'h3-js'
-import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, Fragment, useEffect, useMemo, useState } from 'react'
 import { Layer, Map, Source } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {
   api,
   ApiError,
+  type Activity,
   type Business,
+  type BusinessesEstimate,
   type BusinessesResponse,
   type FieldBusiness,
   type GeocodeLevel,
@@ -16,7 +18,8 @@ import { DownloadIcon, FileCsvIcon } from '../components/icons'
 import { Popover } from '../components/filters/Popover'
 import { downloadText } from '../format'
 import { useSession } from '../session'
-import { csvRow, formatDateTime } from './labels'
+import { ActivityForm, ActivityHistory } from './ActivityPanel'
+import { csvRow, formatDate, formatDateTime, RESULT_CLASS, RESULT_LABELS } from './labels'
 import { Modal } from './Modal'
 
 const LEVEL_LABELS: Record<GeocodeLevel, string> = {
@@ -79,6 +82,9 @@ export function BusinessesModal({
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [onlyOwners, setOnlyOwners] = useState(false)
+  const [onlyPending, setOnlyPending] = useState(false)
+  // The business whose activities are open (shown in place of the list, not as a second modal).
+  const [managing, setManaging] = useState<Business | null>(null)
   const [hover, setHover] = useState<string | null>(null)
 
   useEffect(() => {
@@ -100,9 +106,12 @@ export function BusinessesModal({
     return (data?.businesses ?? []).filter(
       (b) =>
         (!onlyOwners || b.owner_name) &&
+        (!onlyPending || !b.last_activity) &&
         (!needle || `${b.name} ${b.ruc} ${b.address}`.toLowerCase().includes(needle)),
     )
-  }, [data, q, onlyOwners])
+  }, [data, q, onlyOwners, onlyPending])
+
+  const approximate = data?.by_level.urbanizacion ?? 0
 
   const exportCsv = () => {
     const head = ['RUC', 'Nombre o razón social', 'Dueño', 'Fuente del dueño', 'Dirección', 'Distrito', 'Precisión', 'Latitud', 'Longitud']
@@ -122,21 +131,36 @@ export function BusinessesModal({
       : []
     downloadText(
       `nawi-negocios-${fileName(zoneName)}.csv`,
-      ['# Fuente: padrón RUC de SUNAT (contribuyentes activos). Ubicación aproximada.', csvRow(head), ...rows, ...fieldRows].join('\n'),
+      ['# Fuente: padrón RUC de SUNAT (contribuyentes activos, domicilio fiscal). Ubicación aproximada.', csvRow(head), ...rows, ...fieldRows].join('\n'),
     )
   }
 
   return (
-    <Modal title={`Negocios formales · ${zoneName}`} kicker="Padrón RUC de SUNAT" wide onClose={onClose}>
+    <Modal title={`Empresas registradas · ${zoneName}`} kicker="Padrón RUC de SUNAT" wide onClose={onClose}>
       {error && <p className="error">{error}</p>}
       {!data && !error && <p className="small">Cargando…</p>}
-      {data && (
+      {data && managing && (
+        <BusinessActivities
+          h3={h3}
+          business={managing}
+          canRecord={!!data.can_record}
+          onBack={() => setManaging(null)}
+          onRecorded={() => void reload()}
+        />
+      )}
+      {data && !managing && (
         <div className="biz-layout">
           <div className="stat-row biz-stats">
             <div className="stat">
-              <small>Registrados aquí</small>
-              <b>{data.total.toLocaleString('es-PE')}</b>
+              <small>Ubicados en la zona</small>
+              <b>{(data.total - approximate).toLocaleString('es-PE')}</b>
             </div>
+            {approximate > 0 && (
+              <div className="stat">
+                <small>Aproximados (solo urbanización)</small>
+                <b>{approximate.toLocaleString('es-PE')}</b>
+              </div>
+            )}
             <div className="stat">
               <small>Con dueño conocido</small>
               <b>{data.businesses.filter((b) => b.owner_name).length}</b>
@@ -170,24 +194,20 @@ export function BusinessesModal({
                 </li>
               )}
             </ul>
-            {estimate != null && (
-              <p className="small">
-                <b>¿Por qué la ficha dice ~{estimate.toLocaleString('es-PE')} y aquí hay{' '}
-                {data.total.toLocaleString('es-PE')}?</b> La lista cuenta cada negocio cuya dirección cae en la zona.
-                {(data.by_level.urbanizacion ?? 0) > 0 && (
-                  <>
-                    {' '}
-                    De ellos, {(data.by_level.urbanizacion ?? 0).toLocaleString('es-PE')} se ubicaron solo por el centro
-                    de su urbanización; como no sabemos en qué cuadra están, la estimación los reparte entre esta zona y
-                    sus 6 vecinas.
-                  </>
-                )}{' '}
-                La estimación suma además, repartidos por edificios, los negocios del distrito que no se pudieron
-                ubicar, y los de OpenStreetMap.
-              </p>
+            {data.estimate ? (
+              <EstimateBreakdown estimate={data.estimate} approximate={approximate} />
+            ) : (
+              estimate != null && (
+                <p className="small">
+                  La ficha estima ~{estimate.toLocaleString('es-PE')}: suma además los negocios del distrito que no se
+                  pudieron ubicar y los de OpenStreetMap.
+                </p>
+              )
             )}
             <p className="small">
-              Ubicación aproximada: SUNAT solo publica la dirección escrita, que ubicamos con calles y urbanizaciones de
+              Son empresas con su <b>domicilio fiscal</b> en la zona, no necesariamente tiendas: varias pueden declarar
+              la misma oficina. Las bodegas y negocios de personas naturales casi no aparecen, porque SUNAT no publica su
+              dirección. Ubicación aproximada: SUNAT solo publica la dirección escrita, que ubicamos con calles y urbanizaciones de
               OpenStreetMap. SUNAT solo da el dueño de personas naturales (RUC 10); el de las empresas y los negocios
               informales los completan los asesores en campo.
             </p>
@@ -204,6 +224,10 @@ export function BusinessesModal({
                 <input type="checkbox" checked={onlyOwners} onChange={(e) => setOnlyOwners(e.target.checked)} /> Solo con
                 dueño
               </label>
+              <label className="radio" title="Negocios con los que nadie del equipo registró una gestión">
+                <input type="checkbox" checked={onlyPending} onChange={(e) => setOnlyPending(e.target.checked)} /> Sin
+                gestionar
+              </label>
               <Popover icon={<DownloadIcon size={18} />} label="Descargar negocios" title="Descargar negocios" width={140} className="biz-download" iconOnly disabled={!shown.length}>
                 {(close) => <button className="biz-format-option" onClick={() => { exportCsv(); close() }}><FileCsvIcon size={17} /> CSV</button>}
               </Popover>
@@ -212,7 +236,7 @@ export function BusinessesModal({
               <table className="ztable">
                 <thead>
                   <tr>
-                    {['Negocio', 'Dueño', 'Dirección', 'Precisión'].map((h) => (
+                    {['Negocio', 'Gestión', 'Dueño', 'Dirección', 'Precisión'].map((h) => (
                       <th key={h}>
                         <span className="th">{h}</span>
                       </th>
@@ -220,12 +244,26 @@ export function BusinessesModal({
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.slice(0, 300).map((b) => (
-                    <Row key={b.ruc} b={b} onHover={setHover} />
+                  {shown.slice(0, 300).map((b, i, rows) => (
+                    <Fragment key={b.ruc}>
+                      {b.geocode_level === 'urbanizacion' && rows[i - 1]?.geocode_level !== 'urbanizacion' && (
+                        <tr className="static biz-group">
+                          <td colSpan={5}>
+                            <b>Aproximados · {approximate.toLocaleString('es-PE')}</b>
+                            <span className="small">
+                              {' '}
+                              Solo sabemos su urbanización, no la cuadra: la ficha cuenta una parte aquí y el resto en
+                              las 6 zonas vecinas.
+                            </span>
+                          </td>
+                        </tr>
+                      )}
+                      <Row b={b} onHover={setHover} canRecord={!!data.can_record} onManage={setManaging} />
+                    </Fragment>
                   ))}
                   {shown.length === 0 && (
                     <tr className="static">
-                      <td colSpan={4} className="small">
+                      <td colSpan={5} className="small">
                         Sin negocios que cumplan la búsqueda.
                       </td>
                     </tr>
@@ -253,12 +291,149 @@ export function BusinessesModal({
   )
 }
 
-function Row({ b, onHover }: { b: Business; onHover: (ruc: string | null) => void }) {
+/** One business of the zone: its data, the team's activities with it and, for an advisor of
+ *  the zone, the form to record a new one. Shown inside the businesses modal. */
+function BusinessActivities({
+  h3,
+  business: b,
+  canRecord,
+  onBack,
+  onRecorded,
+}: {
+  h3: string
+  business: Business
+  canRecord: boolean
+  onBack: () => void
+  onRecorded: () => void
+}) {
+  const [rows, setRows] = useState<Activity[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    api
+      .businessActivities(h3, b.ruc)
+      .then(setRows)
+      .catch((e: unknown) => setError(e instanceof ApiError ? (e.detail ?? e.message) : 'No se pudieron cargar las gestiones'))
+  }, [h3, b.ruc, version])
+  return (
+    <div className="biz-manage">
+      <button className="btn ghost biz-back" onClick={onBack}>
+        ← Volver a la lista
+      </button>
+      <section className="block">
+        <h3>{b.name}</h3>
+        <dl className="facts">
+          <div>
+            <dt>RUC</dt>
+            <dd className="mono">{b.ruc}</dd>
+          </div>
+          <div>
+            <dt>Dueño</dt>
+            <dd>{b.owner_name ?? '—'}</dd>
+          </div>
+          <div>
+            <dt>Dirección (domicilio fiscal)</dt>
+            <dd>
+              {b.address}
+              {b.district ? ` · ${b.district}` : ''}
+            </dd>
+          </div>
+        </dl>
+      </section>
+      {canRecord && (
+        <ActivityForm
+          target={{ ruc: b.ruc }}
+          onRecorded={() => {
+            setVersion((v) => v + 1)
+            onRecorded()
+          }}
+        />
+      )}
+      {error && <p className="error">{error}</p>}
+      {rows ? (
+        <ActivityHistory rows={rows} empty="Nadie del equipo ha registrado gestiones con este negocio." />
+      ) : (
+        !error && <p className="small">Cargando gestiones…</p>
+      )}
+    </div>
+  )
+}
+
+/** How the zone card's figure adds up, line by line, so the card and this list agree. */
+function EstimateBreakdown({ estimate: e, approximate }: { estimate: BusinessesEstimate; approximate: number }) {
+  const n = (value: number) => Math.round(value).toLocaleString('es-PE')
+  const lines: [string, number, string][] = [
+    ['Ubicados en la zona', e.located, 'por su puerta o su calle'],
+    [
+      'Parte de los aproximados',
+      e.approximate,
+      approximate > 0
+        ? `los ${n(approximate)} de esta zona y los de sus vecinas se reparten entre 7 zonas`
+        : 'de las urbanizaciones vecinas, repartidos entre 7 zonas',
+    ],
+    ['Parte de los no ubicados', e.unplaced, 'negocios del distrito sin ubicar, repartidos por edificios'],
+    ['OpenStreetMap', e.osm, 'negocios del mapa, sumados aparte'],
+  ]
+  return (
+    <div className="biz-estimate">
+      <p className="small">
+        <b>Cómo se llega a los ~{n(e.estimate)} de la ficha</b>
+      </p>
+      <table>
+        <tbody>
+          {lines.map(([label, value, help]) => (
+            <tr key={label}>
+              <td>
+                {label}
+                <small>{help}</small>
+              </td>
+              <td className="mono">{n(value)}</td>
+            </tr>
+          ))}
+          <tr className="total">
+            <td>Estimado en la ficha</td>
+            <td className="mono">~{n(e.estimate)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function Row({
+  b,
+  onHover,
+  canRecord,
+  onManage,
+}: {
+  b: Business
+  onHover: (ruc: string | null) => void
+  canRecord: boolean
+  onManage: (b: Business) => void
+}) {
+  const last = b.last_activity
   return (
     <tr className="static" onMouseEnter={() => onHover(b.ruc)} onMouseLeave={() => onHover(null)}>
       <td>
         <b>{b.name}</b>
         <div className="zd small mono">RUC {b.ruc}</div>
+      </td>
+      <td className="biz-activity">
+        {last && (
+          <button className="biz-last" onClick={() => onManage(b)} title="Ver las gestiones con este negocio">
+            <span className={`level ${RESULT_CLASS[last.result]}`}>{RESULT_LABELS[last.result]}</span>
+            <small>
+              {formatDate(last.at)} · {last.advisor_name}
+              {last.count > 1 ? ` · ${last.count} gestiones` : ''}
+            </small>
+          </button>
+        )}
+        {canRecord && (
+          <button className="btn ghost biz-record" onClick={() => onManage(b)}>
+            Registrar gestión
+          </button>
+        )}
+        {!last && !canRecord && <span className="small">—</span>}
       </td>
       <td>
         {b.owner_name ?? <span className="small">—</span>}

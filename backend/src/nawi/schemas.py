@@ -6,7 +6,7 @@ Mirrored in `frontend/src/api/types.ts`: keep both in sync.
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 DataSource = Literal["demo", "database"]
 
@@ -315,14 +315,23 @@ class Criterion(BaseModel):
 
 
 class CatalogItemIn(BaseModel):
-    """A product or capture action and the zones it applies to (all criteria must hold)."""
+    """A criterion of the catalogue: the zones it applies to (all criteria must hold) and what
+    to do there. A product (`kind="product"`, `name` = the product) may carry its capture
+    action; an action alone (`kind="action"`, `name` = the action) has no product."""
 
     kind: CatalogKind
-    name: str = Field(min_length=2, max_length=80)
+    name: str = Field(min_length=2, max_length=120)
+    action: str | None = Field(None, max_length=120)  # the product's capture action
     description: str = Field("", max_length=240)
     criteria: list[Criterion] = Field(default_factory=list, max_length=5)
     priority: int = Field(50, ge=1, le=100)  # higher first when several apply
     active: bool = True
+
+    @model_validator(mode="after")
+    def _clean_action(self) -> "CatalogItemIn":
+        action = " ".join((self.action or "").split()) or None
+        self.action = action if self.kind == "product" else None
+        return self
 
 
 class CatalogItem(CatalogItemIn):
@@ -459,10 +468,15 @@ class RccDebtOut(BaseModel):
     period: str
 
 
+ActivityOrigin = Literal["cartera", "prospecto", "zona"]
+
+
 class ActivityOut(BaseModel):
     id: int
-    dni: str
-    person_name: str | None = None
+    dni: str | None = None
+    ruc: str | None = None  # a business of an assigned zone (then `dni` is empty)
+    person_name: str | None = None  # the person's name, or the business's
+    origin: ActivityOrigin = "cartera"  # own client, RCC prospect, or business of a zone
     advisor_id: int
     advisor_name: str | None = None
     at: datetime
@@ -516,11 +530,20 @@ class ProspectDetailResponse(BaseModel):
 
 
 class ActivityIn(BaseModel):
-    dni: str = Field(pattern=r"^\d{8}$")
+    """About a person (`dni`) or a business of a zone assigned to the advisor (`ruc`)."""
+
+    dni: str | None = Field(None, pattern=r"^\d{8}$")
+    ruc: str | None = Field(None, pattern=r"^\d{11}$")
     channel: Channel
     result: ActivityResult
     amount: float | None = Field(None, gt=0, le=1_000_000)
     notes: str | None = Field(None, max_length=500)
+
+    @model_validator(mode="after")
+    def _person_or_business(self) -> "ActivityIn":
+        if (self.dni is None) == (self.ruc is None):
+            raise ValueError("Indica un DNI o un RUC (solo uno)")
+        return self
 
 
 class TeamMembershipIn(BaseModel):
@@ -613,6 +636,15 @@ GeocodeLevel = Literal[
 ]
 
 
+class BusinessLastActivity(BaseModel):
+    """The latest activity an advisor recorded with the business, so no one repeats a visit."""
+
+    advisor_name: str | None
+    result: ActivityResult
+    at: datetime
+    count: int  # activities recorded with it so far
+
+
 class BusinessOut(BaseModel):
     ruc: str
     name: str
@@ -624,6 +656,7 @@ class BusinessOut(BaseModel):
     geocode_level: GeocodeLevel
     lat: float | None
     lng: float | None
+    last_activity: BusinessLastActivity | None = None
 
 
 class FieldBusinessIn(BaseModel):
@@ -650,14 +683,26 @@ class FieldBusinessOut(BaseModel):
     lng: float | None
 
 
+class BusinessesEstimate(BaseModel):
+    """How the zone card's business estimate adds up (see modeling.cells.spread_by_location)."""
+
+    estimate: int  # the zone card's figure
+    located: int  # placed in the zone by door or street
+    approximate: float  # share of those placed only at an urbanización centre, here or nearby
+    unplaced: float  # share of the district's unplaced businesses, spread by buildings
+    osm: int  # OpenStreetMap businesses counted on top
+
+
 class BusinessesResponse(BaseModel):
     h3: str
     total: int
     by_level: dict[str, int]
+    estimate: BusinessesEstimate | None = None
     businesses: list[BusinessOut]
     field: list[FieldBusinessOut] = []  # found by advisors in the field
     district: str | None = None
     unplaced_in_district: int = 0  # businesses of the district that could not be placed
+    can_record: bool = False  # the viewer may record activities with these businesses
 
 
 class UnplacedBusinessesResponse(BaseModel):

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, aliased
 
 from nawi.auth import Scope
 from nawi.db.models import (
+    BusinessRegistry,
     Cell,
     CellFeatures,
     ClientActivity,
@@ -136,11 +137,20 @@ def _rcc_for(session: Session, scope: Scope, dni: str) -> list[RccDebtOut]:
     return _debts(session, dni) if scope.role == "jefe_zonal" else []
 
 
-def _activity_out(a: ClientActivity, advisors: dict[int, str], names: dict[str, str]):
+def _activity_out(
+    a: ClientActivity,
+    advisors: dict[int, str],
+    names: dict[str, str],
+    clients: set[str] | frozenset[str] = frozenset(),
+):
+    """`names` maps a DNI or a RUC to the person's or the business's name."""
+    origin = "zona" if a.ruc else ("cartera" if a.dni in clients else "prospecto")
     return ActivityOut(
         id=a.id,
         dni=a.dni,
-        person_name=names.get(a.dni),
+        ruc=a.ruc,
+        origin=origin,
+        person_name=names.get(a.ruc or a.dni or ""),
         advisor_id=a.advisor_id,
         advisor_name=advisors.get(a.advisor_id),
         at=a.at,
@@ -158,7 +168,36 @@ def _activities(session: Session, dni: str) -> list[ActivityOut]:
     ).all()
     names = {dni: session.scalar(select(RccDebtor.full_name).where(RccDebtor.dni == dni)) or ""}
     advisors = _advisor_names(session)
-    return [_activity_out(a, advisors, names) for a in rows]
+    return [_activity_out(a, advisors, names, _clients(session, {dni})) for a in rows]
+
+
+def _clients(session: Session, dnis: set[str]) -> set[str]:
+    """Which of these DNIs belong to the synthetic portfolio (the rest are RCC prospects)."""
+    if not dnis:
+        return set()
+    return set(session.scalars(select(PortfolioClient.dni).where(PortfolioClient.dni.in_(dnis))))
+
+
+def _names(session: Session, rows: list[ClientActivity]) -> dict[str, str]:
+    """Names of the people (by DNI) and businesses (by RUC) of these activities."""
+    dnis = {a.dni for a in rows if a.dni}
+    rucs = {a.ruc for a in rows if a.ruc}
+    names: dict[str, str] = {}
+    if dnis:
+        names |= dict(
+            session.execute(
+                select(RccDebtor.dni, RccDebtor.full_name).where(RccDebtor.dni.in_(dnis))
+            ).all()
+        )
+    if rucs:
+        names |= dict(
+            session.execute(
+                select(BusinessRegistry.ruc, BusinessRegistry.name).where(
+                    BusinessRegistry.ruc.in_(rucs)
+                )
+            ).all()
+        )
+    return names
 
 
 def _client_in_scope(c: PortfolioClient, scope: Scope) -> bool:
@@ -345,6 +384,10 @@ def prospect_detail(session: Session, scope: Scope, dni: str) -> ProspectDetailR
 def record_activity(session: Session, scope: Scope, body: ActivityIn) -> ActivityOut:
     if scope.role != "asesor":
         raise HTTPException(403, "Solo los asesores registran gestiones")
+    if body.result == "desembolsado" and body.amount is None:
+        raise HTTPException(422, "Indica el monto desembolsado")
+    if body.ruc is not None:
+        return _record_business_activity(session, scope, body)
     person = session.get(RccDebtor, body.dni)
     if person is None:
         raise HTTPException(404, "DNI no encontrado")
@@ -354,8 +397,6 @@ def record_activity(session: Session, scope: Scope, body: ActivityIn) -> Activit
             raise HTTPException(403, "Ese cliente es de otro asesor")
     elif person.h3 not in (_zones_in_scope(session, scope) or set()):
         raise HTTPException(403, "Esa persona no está en tus zonas")
-    if body.result == "desembolsado" and body.amount is None:
-        raise HTTPException(422, "Indica el monto desembolsado")
     activity = ClientActivity(
         dni=body.dni,
         advisor_id=scope.user.id,
@@ -369,7 +410,50 @@ def record_activity(session: Session, scope: Scope, body: ActivityIn) -> Activit
     )
     session.add(activity)
     session.flush()
-    return _activity_out(activity, _advisor_names(session), {person.dni: person.full_name})
+    return _activity_out(
+        activity,
+        _advisor_names(session),
+        {person.dni: person.full_name},
+        {person.dni} if client is not None else set(),
+    )
+
+
+def _record_business_activity(session: Session, scope: Scope, body: ActivityIn) -> ActivityOut:
+    """A business of a zone assigned today to the advisor or to their team."""
+    business = session.get(BusinessRegistry, body.ruc)
+    if business is None or business.h3 is None:
+        raise HTTPException(404, "Negocio no encontrado en el mapa")
+    if business.h3 not in _assigned_zones(session, scope.user.id):
+        raise HTTPException(403, "Ese negocio no está en una zona asignada a ti o a tu equipo")
+    activity = ClientActivity(
+        ruc=business.ruc,
+        advisor_id=scope.user.id,
+        at=datetime.now(UTC),
+        channel=body.channel,
+        result=body.result,
+        amount=body.amount if body.result == "desembolsado" else None,
+        notes=body.notes,
+        h3=business.h3,
+        is_synthetic=False,
+    )
+    session.add(activity)
+    session.flush()
+    return _activity_out(activity, _advisor_names(session), {business.ruc: business.name})
+
+
+def business_activities(session: Session, h3: str, ruc: str) -> list[ActivityOut]:
+    """Every activity recorded with a business of the zone, newest first."""
+    business = session.get(BusinessRegistry, ruc)
+    if business is None or business.h3 != h3:
+        raise HTTPException(404, "Negocio no encontrado en esta zona")
+    rows = session.scalars(
+        select(ClientActivity).where(ClientActivity.ruc == ruc).order_by(ClientActivity.at.desc())
+    ).all()
+    return [_activity_out(a, _advisor_names(session), {ruc: business.name}) for a in rows]
+
+
+def can_record_in_zone(session: Session, scope: Scope, h3: str) -> bool:
+    return scope.role == "asesor" and h3 in _assigned_zones(session, scope.user.id)
 
 
 def recent_activities(session: Session, scope: Scope, limit: int) -> list[ActivityOut]:
@@ -379,15 +463,10 @@ def recent_activities(session: Session, scope: Scope, limit: int) -> list[Activi
     else:
         stmt = stmt.where(User.branch.in_(scope.branches()))
     rows = session.scalars(stmt.order_by(ClientActivity.at.desc()).limit(limit)).all()
-    names = dict(
-        session.execute(
-            select(RccDebtor.dni, RccDebtor.full_name).where(
-                RccDebtor.dni.in_({a.dni for a in rows})
-            )
-        ).all()
-    )
+    names = _names(session, list(rows))
+    clients = _clients(session, {a.dni for a in rows if a.dni})
     advisors = _advisor_names(session)
-    return [_activity_out(a, advisors, names) for a in rows]
+    return [_activity_out(a, advisors, names, clients) for a in rows]
 
 
 # ── teams and zone assignments ─────────────────────────────────────────────
@@ -496,6 +575,13 @@ def create_assignment(
         advisor = session.get(User, body.advisor_id)
         if advisor is None or advisor.role != "asesor" or advisor.branch != branch:
             raise HTTPException(403, "Ese asesor no es de tu tienda")
+    # Advisors and teams may share a zone and work several zones, on any dates. Only the same
+    # assignee twice on the same zone with overlapping dates is refused: that is a duplicate.
+    same_assignee = (
+        ZoneAssignment.team_id == body.team_id
+        if body.team_id is not None
+        else ZoneAssignment.advisor_id == body.advisor_id
+    )
     conflict = session.scalar(
         select(ZoneAssignment).where(
             ZoneAssignment.active,
@@ -503,18 +589,12 @@ def create_assignment(
             ZoneAssignment.id != (assignment_id or -1),
             ZoneAssignment.starts_on <= body.ends_on,
             ZoneAssignment.ends_on >= body.starts_on,
-            or_(
-                ZoneAssignment.h3 == body.h3,
-                ZoneAssignment.advisor_id == body.advisor_id if body.advisor_id else False,
-                ZoneAssignment.team_id == body.team_id if body.team_id else False,
-            ),
+            ZoneAssignment.h3 == body.h3,
+            same_assignee,
         )
     )
     if conflict:
-        raise HTTPException(
-            409,
-            f"Conflicto con asignación #{conflict.id}: {conflict.starts_on} — {conflict.ends_on}",
-        )
+        raise HTTPException(409, _conflict_detail(session, conflict))
     if body.team_id:
         members = session.scalars(
             select(TeamMember).where(
@@ -527,15 +607,6 @@ def create_assignment(
             raise HTTPException(
                 422, "El equipo no tiene asesores disponibles durante todo el período"
             )
-    candidate = ZoneAssignment(
-        h3=body.h3,
-        branch=branch,
-        team_id=body.team_id,
-        advisor_id=body.advisor_id,
-        starts_on=body.starts_on,
-        ends_on=body.ends_on,
-    )
-    _check_assignment_people(session, candidate, assignment_id)
     row = session.get(ZoneAssignment, assignment_id) if assignment_id else None
     if assignment_id and (row is None or not row.active or row.branch != branch):
         raise HTTPException(403, "No puedes editar esa asignación")
@@ -549,41 +620,24 @@ def create_assignment(
     return out
 
 
-def _assignment_people(session: Session, row: ZoneAssignment):
-    if row.advisor_id:
-        return [(row.advisor_id, row.starts_on, row.ends_on)]
-    return [
-        (m.user_id, max(row.starts_on, m.starts_on), min(row.ends_on, m.ends_on))
-        for m in session.scalars(
-            select(TeamMember).where(
-                TeamMember.team_id == row.team_id,
-                TeamMember.starts_on <= row.ends_on,
-                TeamMember.ends_on >= row.starts_on,
-            )
-        )
-    ]
+def _period(start: date, end: date) -> str:
+    """'del 01/12/2026 al 14/12/2026'; the database's open bounds read as no date."""
+    since = "" if start <= date(1970, 1, 1) else f"del {start:%d/%m/%Y} "
+    until = "sin fecha de fin" if end >= date(9999, 1, 1) else f"al {end:%d/%m/%Y}"
+    return (since + until).strip()
 
 
-def _check_assignment_people(session: Session, row: ZoneAssignment, exclude: int | None):
-    people = _assignment_people(session, row)
-    for other in session.scalars(
-        select(ZoneAssignment).where(
-            ZoneAssignment.active,
-            ZoneAssignment.branch == row.branch,
-            ZoneAssignment.id != (exclude or -1),
-            ZoneAssignment.starts_on <= row.ends_on,
-            ZoneAssignment.ends_on >= row.starts_on,
-        )
-    ):
-        for uid, start, end in people:
-            for oid, other_start, other_end in _assignment_people(session, other):
-                if uid == oid and start <= other_end and end >= other_start:
-                    name = session.get(User, uid).full_name
-                    raise HTTPException(
-                        409,
-                        f"{name}: conflicto con asignación #{other.id} "
-                        f"({other.starts_on} — {other.ends_on})",
-                    )
+def _conflict_detail(session: Session, other: ZoneAssignment) -> str:
+    zone = _zone_names(session).get(other.h3) or other.h3
+    who = (
+        session.get(Team, other.team_id).name
+        if other.team_id
+        else session.get(User, other.advisor_id).full_name
+    )
+    return (
+        f"{who} ya tiene {zone} {_period(other.starts_on, other.ends_on)}. "
+        "Edita esa asignación para cambiar sus fechas."
+    )
 
 
 def save_team(session: Session, scope: Scope, body: TeamIn, team_id: int | None = None) -> TeamOut:
@@ -632,13 +686,6 @@ def save_team(session: Session, scope: Scope, body: TeamIn, team_id: int | None 
     for member in body.memberships:
         session.add(TeamMember(team_id=team.id, **member.model_dump()))
     session.flush()
-    for assignment in session.scalars(
-        select(ZoneAssignment).where(
-            ZoneAssignment.active,
-            ZoneAssignment.team_id == team.id,
-        )
-    ):
-        _check_assignment_people(session, assignment, assignment.id)
     return next(t for t in _teams(session, scope.branches()) if t.id == team.id)
 
 

@@ -130,6 +130,8 @@ export const api = {
   saveTeam: (id: number | null, body: TeamInput) => request<Team>(id === null ? '/api/teams' : `/api/teams/${id}`, json(id === null ? 'POST' : 'PUT', body)),
   progress: (period?: string | null) => request<ProgressResponse>(`/api/progress${query({ period })}`),
   zoneBusinesses: (h3: string) => request<BusinessesResponse>(`/api/zones/${encodeURIComponent(h3)}/businesses`),
+  businessActivities: (h3: string, ruc: string) =>
+    request<Activity[]>(`/api/zones/${encodeURIComponent(h3)}/businesses/${encodeURIComponent(ruc)}/activities`),
   unplacedBusinesses: (h3: string) =>
     request<UnplacedBusinessesResponse>(`/api/zones/${encodeURIComponent(h3)}/unplaced-businesses`),
   recordFieldBusiness: (h3: string, body: FieldBusinessIn) =>
