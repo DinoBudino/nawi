@@ -107,6 +107,7 @@ function ComboList({
         {shown.length === 0 && <p className="small combo-empty">Sin resultados para «{query.trim()}».</p>}
         {shown.map((o, i) => (
           <button
+            type="button"
             key={o.value}
             role="option"
             aria-selected={o.value === value}

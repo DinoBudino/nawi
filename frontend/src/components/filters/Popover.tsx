@@ -101,6 +101,7 @@ export function Popover({ icon, label, title, badge = 0, width = 340, className 
       }}
     >
       <button
+        type="button"
         className={`btn ghost tool ${iconOnly ? 'square' : ''} ${open ? 'open' : ''}`}
         aria-expanded={open}
         aria-haspopup="dialog"
