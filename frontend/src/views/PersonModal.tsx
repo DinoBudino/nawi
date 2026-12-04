@@ -106,7 +106,7 @@ export function PersonModal({ target, onClose, onRecorded }: { target: Target; o
               </div>
             </section>
           )}
-          <RccTable rows={data!.rcc} />
+          {user.role === 'jefe_zonal' && <RccTable rows={data!.rcc} />}
           {user.role === 'asesor' && <ActivityForm dni={person.dni} onRecorded={recorded} />}
           <History rows={data!.activities} />
         </div>

@@ -2,12 +2,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from nawi.api.deps import ReposDep, SettingsDep
+from nawi.api.deps import ReposDep, SettingsDep, require_role
 from nawi.schemas import CatalogItem, CatalogItemIn, CatalogResponse, Coverage
 from nawi.services import zones as zone_service
 from nawi.services.catalog import catalog_fields, coverage
 
-router = APIRouter(prefix="/catalog", tags=["catalog"])
+# The catalogue is for branch leaders and the zonal head, not advisors.
+CATALOG_ROLES = [require_role("lider", "jefe_zonal")]
+router = APIRouter(prefix="/catalog", tags=["catalog"], dependencies=CATALOG_ROLES)
 
 
 def _check_writable(settings: SettingsDep) -> None:

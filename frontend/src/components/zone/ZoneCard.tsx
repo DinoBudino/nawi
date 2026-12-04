@@ -36,7 +36,7 @@ export function ZoneCard({ zone, compareWith, onCompare, onClose, onOpenDetail, 
       </div>
       <div className="kv">
         <span title="Crédito de microfinanzas de todo el sistema repartido por población y cercanía a puntos financieros. No es la cartera de la Caja.">
-          Ya atendidos (estimado)
+          Ya atendidos
         </span>
         <b>{formatNumber(zone.served)}</b>
       </div>

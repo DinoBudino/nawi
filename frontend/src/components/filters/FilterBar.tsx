@@ -15,7 +15,7 @@ import {
 } from '../../filters'
 import type { MapMetric } from '../map/metrics'
 import { METRICS } from '../map/metrics'
-import { ClockIcon, DownloadIcon, FileCsvIcon, FilePdfIcon, FilterIcon, LayersIcon, PinIcon, ResetIcon, StoreIcon } from '../icons'
+import { ClockIcon, DownloadIcon, EraserIcon, FileCsvIcon, FilePdfIcon, FilterIcon, LayersIcon, PinIcon, ResetIcon, StoreIcon } from '../icons'
 import { Combobox } from './Combobox'
 import { LayerSelector } from './LayerSelector'
 import { Popover } from './Popover'
@@ -44,6 +44,10 @@ type Props = {
   fichas: number
   /** Non-profitable zones left off the map (small gap or far away); unknown with a district filter. */
   hiddenUnprofitable?: number
+  /** Put the whole map back as it opened (filters, agency, layer and priority). */
+  onClearAll: () => void
+  /** Whether anything differs from how the map opened. */
+  changed: boolean
 }
 
 const TOGGLES: { key: 'noCompetition' | 'highGap' | 'reliable'; label: string; help: string }[] = [
@@ -185,6 +189,14 @@ export function FilterBar(props: Props) {
           <LayerSelector value={props.metric} onChange={props.onMetricChange} />
           <PriorityWeight value={props.inclusionWeight} onChange={props.onInclusionWeightChange} />
         </Popover>
+        <button
+          className="btn ghost tool clear-btn"
+          onClick={props.onClearAll}
+          disabled={!props.changed}
+          title="Quitar los filtros y volver a la vista inicial del mapa"
+        >
+          <EraserIcon size={16} /> Limpiar
+        </button>
 
         <div className="fb-export">
           <Popover icon={<DownloadIcon size={16} />} label="Exportar" width={320} title="Descargar el ranking">

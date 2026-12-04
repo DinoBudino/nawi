@@ -381,6 +381,7 @@ class PortfolioFilters(BaseModel):
     cancelled_from: date | None = None
     cancelled_to: date | None = None
     advisor_id: int | None = None
+    product: list[str] | None = None
     q: str | None = Field(None, max_length=60)  # name, DNI or operation
 
 

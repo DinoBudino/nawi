@@ -22,6 +22,7 @@ import {
   DEFAULT_DISTANCE,
   NEAR_BRANCH_MINUTES,
   NO_FILTERS,
+  activeFilters,
   applyFilters,
   filteredSummary,
   type Distance,
@@ -30,6 +31,8 @@ import {
 import { downloadText, zonesToCsv } from './format'
 import { homeBranch, useSession } from './session'
 import type { Theme } from './theme'
+
+const DEFAULT_WEIGHT = 0.4 // inclusion share of the priority when the map opens
 
 type Props = {
   theme: Theme
@@ -56,11 +59,14 @@ export default function App({
   defaultDistance = DEFAULT_DISTANCE,
 }: Props) {
   const { user } = useSession()
+  // The catalogue is for branch leaders and the zonal head.
+  const canSeeCatalog = user.role !== 'asesor'
+  const openCatalog = canSeeCatalog ? () => setCatalogOpen(true) : undefined
   const [catalogOpen, setCatalogOpen] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
   const catalogChanged = useCallback(() => setCatalogVersion((v) => v + 1), [])
   const [metric, setMetric] = useState<MapMetric>('priority')
-  const [inclusionWeight, setInclusionWeight] = useState(0.4)
+  const [inclusionWeight, setInclusionWeight] = useState(DEFAULT_WEIGHT)
   const [distance, setDistance] = useState<Distance>(defaultDistance)
   const [filters, setFilters] = useState<ZoneFilterState>(NO_FILTERS)
   const [selected, setSelected] = useState<string | null>(null)
@@ -113,6 +119,22 @@ export default function App({
     }
   }
   const synthetic = data?.synthetic ?? true
+
+  const home = homeBranch(user)
+  const changed =
+    activeFilters(filters) > 0 ||
+    distance !== defaultDistance ||
+    branch !== home ||
+    metric !== 'priority' ||
+    inclusionWeight !== DEFAULT_WEIGHT
+  const clearAll = useCallback(() => {
+    setFilters(NO_FILTERS)
+    setDistance(defaultDistance)
+    setBranch(home)
+    setMetric('priority')
+    setInclusionWeight(DEFAULT_WEIGHT)
+    setHighlighted(new Set())
+  }, [defaultDistance, home])
 
   // The weight only changes the priority, so show the layer where its effect is visible.
   const changeWeight = useCallback((weight: number) => {
@@ -221,11 +243,11 @@ export default function App({
         nav={nav}
         view={view}
         onNavigate={onNavigate}
-        onOpenCatalog={() => setCatalogOpen(true)}
+        onOpenCatalog={openCatalog}
         chatOpen={chatOpen}
         onToggleChat={toggleChat}
       />
-      {catalogOpen && <CatalogModal onClose={() => setCatalogOpen(false)} onChanged={catalogChanged} />}
+      {catalogOpen && canSeeCatalog && <CatalogModal onClose={() => setCatalogOpen(false)} onChanged={catalogChanged} />}
       <div className="workspace">
         <FilterBar
           zones={zones}
@@ -245,6 +267,8 @@ export default function App({
           onDownloadFichas={downloadFichas}
           fichas={Math.min(MAX_FICHAS, zones.length)}
           hiddenUnprofitable={filters.district ? undefined : summary?.hidden_unprofitable}
+          onClearAll={clearAll}
+          changed={changed}
         />
         <MapView
           zones={zones}
@@ -293,7 +317,7 @@ export default function App({
                 void openFichas([visibleZone.h3], async () => visibleZone, { title: `Ficha · ${visibleZone.name}` })
               }
               onBack={() => setDrawerOpen(false)}
-              onOpenCatalog={() => setCatalogOpen(true)}
+              onOpenCatalog={openCatalog}
               pending={zonePending}
             />
           ) : (

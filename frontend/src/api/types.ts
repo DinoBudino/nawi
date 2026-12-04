@@ -202,6 +202,7 @@ export type PortfolioFilters = {
   cancelled_from?: string | null
   cancelled_to?: string | null
   advisor_id?: number | null
+  product?: string[]
   q?: string | null
 }
 

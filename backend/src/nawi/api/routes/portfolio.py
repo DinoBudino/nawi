@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from nawi.api.deps import DbDep, ScopeDep
+from nawi.api.deps import DbDep, ScopeDep, require_role
 from nawi.schemas import (
     ClientDetailResponse,
     PortfolioFilters,
@@ -15,6 +15,8 @@ from nawi.schemas import (
 from nawi.services import pilot
 
 router = APIRouter(tags=["portfolio"])
+# Advisors work their own portfolio and assigned zones; prospects are for leaders and zonal heads.
+NOT_ADVISOR = [require_role("lider", "jefe_zonal")]
 
 
 @router.get("/portfolio")
@@ -30,7 +32,7 @@ def client(operation: str, db: DbDep, scope: ScopeDep) -> ClientDetailResponse:
     return pilot.client_detail(db, scope, operation)
 
 
-@router.get("/prospects")
+@router.get("/prospects", dependencies=NOT_ADVISOR)
 def prospects(
     db: DbDep,
     scope: ScopeDep,
@@ -42,6 +44,6 @@ def prospects(
     return pilot.list_prospects(db, scope, h3, limit, offset)
 
 
-@router.get("/prospects/{dni}")
+@router.get("/prospects/{dni}", dependencies=NOT_ADVISOR)
 def prospect(dni: str, db: DbDep, scope: ScopeDep) -> ProspectDetailResponse:
     return pilot.prospect_detail(db, scope, dni)

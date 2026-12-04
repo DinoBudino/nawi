@@ -78,6 +78,12 @@ export const InfoIcon = icon(
   </>,
 )
 export const ResetIcon = icon(<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5" />)
+export const EraserIcon = icon(
+  <>
+    <path d="m7.5 19.5-3.6-3.6a1.5 1.5 0 0 1 0-2.1L13.8 3.9a1.5 1.5 0 0 1 2.1 0l4.2 4.2a1.5 1.5 0 0 1 0 2.1L10.8 19.5Z" />
+    <path d="M10.8 19.5H20M8.8 9l6.2 6.2" />
+  </>,
+)
 export const BookIcon = icon(
   <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5ZM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7.5h6" />,
 )

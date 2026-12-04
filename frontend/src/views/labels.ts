@@ -31,7 +31,12 @@ export const RATING_CLASS: Record<string, string> = {
   Pérdida: 'baja',
 }
 
-const soles = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 0 })
+const soles = new Intl.NumberFormat('es-PE', {
+  style: 'currency',
+  currency: 'PEN',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
 export const formatSoles = (n: number) => soles.format(n)
 export const formatPct = (n: number) => `${Math.round(n * 100)} %`
 export function formatDate(iso: string | null): string {

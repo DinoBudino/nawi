@@ -58,6 +58,9 @@ def test_portfolio_filters():
     assert {c["accounting_status"] for c in body["clients"]} <= {"judicial", "vencido"}
     late = leader.get("/api/portfolio", params={"dpd_min": 30}).json()["clients"]
     assert all(c["days_past_due"] >= 30 for c in late)
+    picked = ["Credijoya", "+Negocios"]
+    by_product = leader.get("/api/portfolio", params={"product": picked}).json()["clients"]
+    assert by_product and {c["product"] for c in by_product} <= set(picked)
 
 
 def test_only_a_branch_leader_assigns_in_their_branch():
@@ -75,11 +78,29 @@ def test_only_a_branch_leader_assigns_in_their_branch():
 
 
 def test_prospect_scope_grows_with_the_role():
+    assert _as("asesor.institucional1").get("/api/prospects").status_code == 403
     counts = [
         _as(u).get("/api/prospects", params={"limit": 1}).json()["total"]
-        for u in ("asesor.institucional1", "lider.institucional", "jefe.zonal")
+        for u in ("lider.institucional", "jefe.zonal")
     ]
-    assert 0 < counts[0] <= counts[1] <= counts[2]
+    assert 0 < counts[0] <= counts[1]
+
+
+def test_only_the_zonal_head_sees_the_rcc():
+    head = _as("jefe.zonal")
+    with_debts = next(
+        c
+        for c in head.get("/api/portfolio").json()["clients"]
+        if c["accounting_status"] != "cancelado"
+    )
+    path = f"/api/portfolio/{with_debts['operation']}"
+    assert head.get(path).json()["rcc"]
+    assert _as("lider.institucional").get(path).json()["rcc"] == []
+
+
+def test_catalog_is_not_for_advisors():
+    assert _as("asesor.institucional1").get("/api/catalog").status_code == 403
+    assert _as("lider.institucional").get("/api/catalog").status_code == 200
 
 
 def test_zone_businesses():

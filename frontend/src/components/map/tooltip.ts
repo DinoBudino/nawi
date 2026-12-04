@@ -22,7 +22,7 @@ export function zoneTooltip({ object, layer }: PickingInfo) {
     const zone = object as UnprofitableZone
     const why =
       zone.reason === 'saturated'
-        ? `Mercado saturado (estimado): ~${formatNumber(zone.served)} ya tienen crédito, para un potencial de ~${formatNumber(zone.potential_p50)}`
+        ? `Mercado saturado: ~${formatNumber(zone.served)} ya tienen crédito, para un potencial de ~${formatNumber(zone.potential_p50)}`
         : `Brecha ~${formatNumber(zone.gap)} clientes, pero margen negativo (${formatMargin(zone.annual_margin)}/año): candidata para inclusión`
     return tip(`<b>${escapeHtml(zone.name)}</b>${why}<br>No entra al ranking · clic para ver la ficha`)
   }

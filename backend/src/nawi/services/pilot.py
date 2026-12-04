@@ -121,6 +121,11 @@ def _debts(session: Session, dni: str) -> list[RccDebtOut]:
     ]
 
 
+def _rcc_for(session: Session, scope: Scope, dni: str) -> list[RccDebtOut]:
+    """The person's RCC debts; only the zonal head may see them."""
+    return _debts(session, dni) if scope.role == "jefe_zonal" else []
+
+
 def _activity_out(a: ClientActivity, advisors: dict[int, str], names: dict[str, str]):
     return ActivityOut(
         id=a.id,
@@ -182,6 +187,8 @@ def list_portfolio(session: Session, scope: Scope, f: PortfolioFilters) -> Portf
         conditions.append(PortfolioClient.cancelled_on <= f.cancelled_to)
     if f.advisor_id is not None and scope.role != "asesor":
         conditions.append(PortfolioClient.advisor_id == f.advisor_id)
+    if f.product:
+        conditions.append(PortfolioClient.product.in_(f.product))
     if f.q and f.q.strip():
         like = f"%{f.q.strip()}%"
         conditions.append(
@@ -219,7 +226,7 @@ def client_detail(session: Session, scope: Scope, operation: str) -> ClientDetai
     return ClientDetailResponse(
         client=_client_row(client, _advisor_names(session)),
         zone_name=_zone_names(session).get(client.h3 or ""),
-        rcc=_debts(session, client.dni),
+        rcc=_rcc_for(session, scope, client.dni),
         activities=_activities(session, client.dni),
     )
 
@@ -317,7 +324,7 @@ def prospect_detail(session: Session, scope: Scope, dni: str) -> ProspectDetailR
     names = _zone_names(session)
     return ProspectDetailResponse(
         prospect=_prospect_out(row, names, _last_results(session, [dni])),
-        rcc=_debts(session, dni),
+        rcc=_rcc_for(session, scope, dni),
         activities=_activities(session, dni),
     )
 

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type AccountingStatus, type PortfolioFilters, type PortfolioResponse, type PortfolioRow } from '../api'
 import { downloadText } from '../format'
+import { MultiSelect } from '../components/filters/MultiSelect'
 import { useSession } from '../session'
 import { csvRow, formatDate, formatPct, formatSoles, STATUS_CLASS, STATUS_LABELS } from './labels'
 import { PersonModal } from './PersonModal'
+import { PRODUCT_GROUPS } from './products'
 
 const STATUSES = Object.keys(STATUS_LABELS) as AccountingStatus[]
 const EMPTY: PortfolioFilters = {}
@@ -31,13 +33,6 @@ export function PortfolioView() {
   }, [filters, version])
 
   const set = (patch: Partial<PortfolioFilters>) => setFilters((f) => ({ ...f, ...patch }))
-  const num = (v: string) => (v === '' ? null : Math.max(0, Number(v)))
-  const toggleStatus = (s: AccountingStatus) => {
-    const now = new Set(filters.status ?? [])
-    if (now.has(s)) now.delete(s)
-    else now.add(s)
-    set({ status: [...now] })
-  }
   const active = Object.values(filters).filter((v) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).length
 
   const advisors = useMemo(() => {
@@ -84,66 +79,84 @@ export function PortfolioView() {
         )}
       </section>
 
-      <section className="card panel filters-panel" aria-label="Filtros de cartera">
+      <section className="card panel filters-bar" aria-label="Filtros de cartera">
         <div className="between">
           <span className="sec">Filtros de cartera {active ? `· ${active}` : ''}</span>
-          {active > 0 && (
-            <button className="text-btn" onClick={() => setFilters(EMPTY)}>
-              Limpiar
-            </button>
-          )}
-        </div>
-        <input
-          className="search"
-          placeholder="Buscar por nombre, DNI u operación"
-          value={filters.q ?? ''}
-          onChange={(e) => set({ q: e.target.value })}
-        />
-        <div className="field">
-          <span className="label">Estado contable</span>
-          <div className="chips">
-            {STATUSES.map((s) => (
-              <button key={s} className={`chip ${filters.status?.includes(s) ? 'on' : ''}`} onClick={() => toggleStatus(s)}>
-                {STATUS_LABELS[s]}
-                {data?.summary.by_status[s] ? ` · ${data.summary.by_status[s]}` : ''}
+          <div className="row">
+            {active > 0 && (
+              <button className="text-btn" onClick={() => setFilters(EMPTY)}>
+                Limpiar
               </button>
-            ))}
+            )}
+            <button className="btn ghost" onClick={exportCsv} disabled={!data?.clients.length}>
+              Descargar CSV
+            </button>
           </div>
         </div>
-        <Range label="Días de atraso" min={filters.dpd_min} max={filters.dpd_max} onMin={(v) => set({ dpd_min: num(v) })} onMax={(v) => set({ dpd_max: num(v) })} />
-        <Range label="Cuotas pagadas" min={filters.paid_min} max={filters.paid_max} onMin={(v) => set({ paid_min: num(v) })} onMax={(v) => set({ paid_max: num(v) })} />
-        <Dates label="Fecha de desembolso" from={filters.disbursed_from} to={filters.disbursed_to} onFrom={(v) => set({ disbursed_from: v || null })} onTo={(v) => set({ disbursed_to: v || null })} />
-        <Dates label="Fecha de cancelación" from={filters.cancelled_from} to={filters.cancelled_to} onFrom={(v) => set({ cancelled_from: v || null })} onTo={(v) => set({ cancelled_to: v || null })} />
-        {user.role !== 'asesor' && (
-          <label className="field">
-            <span className="label">Asesor</span>
-            <select
-              className="select"
-              value={filters.advisor_id ?? ''}
-              onChange={(e) => set({ advisor_id: e.target.value ? Number(e.target.value) : null })}
-            >
-              <option value="">Todos</option>
-              {advisors.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
+        <div className="filters-bar-fields">
+          <label className="field search-field">
+            <span className="label">Buscar</span>
+            <input
+              className="search"
+              placeholder="Nombre, DNI u operación"
+              value={filters.q ?? ''}
+              onChange={(e) => set({ q: e.target.value })}
+            />
           </label>
-        )}
-        <button className="btn ghost" onClick={exportCsv} disabled={!data?.clients.length}>
-          Descargar CSV
-        </button>
+          <div className="field">
+            <span className="label">Estado contable</span>
+            <MultiSelect
+              label="Estado contable"
+              values={filters.status ?? []}
+              options={STATUSES.map((s) => ({
+                value: s,
+                label: STATUS_LABELS[s],
+                hint: data?.summary.by_status[s] ? String(data.summary.by_status[s]) : undefined,
+              }))}
+              onChange={(v) => set({ status: v as AccountingStatus[] })}
+            />
+          </div>
+          <div className="field">
+            <span className="label">Producto</span>
+            <MultiSelect
+              label="Producto"
+              width={320}
+              values={filters.product ?? []}
+              options={PRODUCT_GROUPS.flatMap((g) => g.products.map((p) => ({ value: p, label: p, group: g.label })))}
+              onChange={(v) => set({ product: v })}
+            />
+          </div>
+          <Range label="Días de atraso" min={filters.dpd_min} max={filters.dpd_max} onChange={(min, max) => set({ dpd_min: min, dpd_max: max })} />
+          <Range label="Cuotas pagadas" min={filters.paid_min} max={filters.paid_max} onChange={(min, max) => set({ paid_min: min, paid_max: max })} />
+          <DateFilter filters={filters} set={set} />
+          {user.role !== 'asesor' && (
+            <label className="field">
+              <span className="label">Asesor</span>
+              <select
+                className="select"
+                value={filters.advisor_id ?? ''}
+                onChange={(e) => set({ advisor_id: e.target.value ? Number(e.target.value) : null })}
+              >
+                <option value="">Todos</option>
+                {advisors.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
       </section>
 
-      <section className="card panel table-panel">
+      <section className="card panel table-panel wide">
         {error && <p className="error">{error}</p>}
         <div className="table-wrap">
           <table className="ztable">
             <thead>
               <tr>
-                {['Cliente', 'Operación', 'Estado', 'Saldo', 'Cuota', 'Atraso', 'Cuotas', 'Desembolso', 'Cancelación', 'Asesor'].map((h, i) => (
-                  <th key={h} className={i >= 3 && i <= 6 ? 'n' : undefined}>
+                {['Cliente', 'Operación', 'Producto', 'Estado', 'Saldo', 'Cuota', 'Atraso', 'Cuotas', 'Desembolso', 'Cancelación', 'Asesor'].map((h, i) => (
+                  <th key={h} className={i >= 4 && i <= 7 ? 'n' : undefined}>
                     <span className="th">{h}</span>
                   </th>
                 ))}
@@ -155,7 +168,7 @@ export function PortfolioView() {
               ))}
               {data && data.clients.length === 0 && (
                 <tr className="static">
-                  <td colSpan={10} className="small">
+                  <td colSpan={11} className="small">
                     Ningún cliente cumple estos filtros.
                   </td>
                 </tr>
@@ -183,6 +196,7 @@ function ClientRow({ c, onOpen }: { c: PortfolioRow; onOpen: () => void }) {
         <div className="zd small mono">DNI {c.dni}</div>
       </td>
       <td className="mono">{c.operation}</td>
+      <td>{c.product}</td>
       <td>
         <span className={`level ${STATUS_CLASS[c.accounting_status]}`}>{STATUS_LABELS[c.accounting_status]}</span>
       </td>
@@ -208,26 +222,113 @@ export function Stat({ label, value, warn }: { label: string; value: string; war
   )
 }
 
-function Range(props: { label: string; min?: number | null; max?: number | null; onMin: (v: string) => void; onMax: (v: string) => void }) {
+/** "5" → exactly 5; "1-3" → 1 to 3; "5-" → 5 or more; "-5" → up to 5. null when it can't be read. */
+function parseRange(text: string): [number | null, number | null] | null {
+  const t = text.replace(/\s+/g, '')
+  if (!t) return [null, null]
+  if (/^\d+$/.test(t)) return [Number(t), Number(t)]
+  const m = /^(\d*)-(\d*)$/.exec(t)
+  if (!m || (!m[1] && !m[2])) return null
+  const a = m[1] ? Number(m[1]) : null
+  const b = m[2] ? Number(m[2]) : null
+  return a !== null && b !== null && a > b ? [b, a] : [a, b]
+}
+
+function rangeText(min?: number | null, max?: number | null): string {
+  if (min == null && max == null) return ''
+  if (min != null && min === max) return String(min)
+  return `${min ?? ''}-${max ?? ''}`
+}
+
+function Range(props: {
+  label: string
+  min?: number | null
+  max?: number | null
+  onChange: (min: number | null, max: number | null) => void
+}) {
+  const [text, setText] = useState(() => rangeText(props.min, props.max))
+  const invalid = parseRange(text) === null
+  // "Limpiar" resets the filters: empty the box too.
+  const cleared = props.min == null && props.max == null
+  const [wasCleared, setWasCleared] = useState(cleared)
+  if (cleared !== wasCleared) {
+    setWasCleared(cleared)
+    if (cleared && !parseRange(text)?.every((v) => v === null)) setText('')
+  }
   return (
-    <div className="field">
+    <label className="field">
       <span className="label">{props.label}</span>
-      <div className="row">
-        <input className="search grow" type="number" min={0} placeholder="desde" value={props.min ?? ''} onChange={(e) => props.onMin(e.target.value)} />
-        <input className="search grow" type="number" min={0} placeholder="hasta" value={props.max ?? ''} onChange={(e) => props.onMax(e.target.value)} />
-      </div>
-    </div>
+      <input
+        className={`search range-input ${invalid ? 'invalid' : ''}`}
+        inputMode="numeric"
+        placeholder="ej. 5 o 1-3"
+        title="Un número (5) o un intervalo (1-3). También 5- (5 o más) o -5 (hasta 5)."
+        aria-invalid={invalid}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          const r = parseRange(e.target.value)
+          if (r) props.onChange(r[0], r[1])
+        }}
+      />
+    </label>
   )
 }
 
-function Dates(props: { label: string; from?: string | null; to?: string | null; onFrom: (v: string) => void; onTo: (v: string) => void }) {
+type DateKind = 'disbursed' | 'cancelled'
+const DATE_KINDS: { value: DateKind; label: string }[] = [
+  { value: 'disbursed', label: 'Fecha de desembolso' },
+  { value: 'cancelled', label: 'Fecha de cancelación' },
+]
+
+/** One date filter: pick which date, then a from/to range. Switching the type moves the range over. */
+function DateFilter({ filters, set }: { filters: PortfolioFilters; set: (patch: Partial<PortfolioFilters>) => void }) {
+  const [kind, setKind] = useState<DateKind>(() =>
+    filters.cancelled_from || filters.cancelled_to ? 'cancelled' : 'disbursed',
+  )
+  const from = filters[`${kind}_from`] ?? ''
+  const to = filters[`${kind}_to`] ?? ''
+  const patch = (k: DateKind, f: string | null, t: string | null): Partial<PortfolioFilters> =>
+    k === 'disbursed' ? { disbursed_from: f, disbursed_to: t } : { cancelled_from: f, cancelled_to: t }
+
+  const changeKind = (next: DateKind) => {
+    if (next === kind) return
+    set({ ...patch(kind, null, null), ...patch(next, from || null, to || null) })
+    setKind(next)
+  }
+
   return (
-    <div className="field">
-      <span className="label">{props.label}</span>
-      <div className="row">
-        <input className="search grow" type="date" aria-label={`${props.label} desde`} value={props.from ?? ''} onChange={(e) => props.onFrom(e.target.value)} />
-        <input className="search grow" type="date" aria-label={`${props.label} hasta`} value={props.to ?? ''} onChange={(e) => props.onTo(e.target.value)} />
-      </div>
-    </div>
+    <>
+      <label className="field">
+        <span className="label">Tipo de fecha</span>
+        <select className="select" value={kind} onChange={(e) => changeKind(e.target.value as DateKind)}>
+          {DATE_KINDS.map((k) => (
+            <option key={k.value} value={k.value}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field date-part">
+        <span className="label">Desde</span>
+        <input
+          className="search"
+          type="date"
+          max={to || undefined}
+          value={from}
+          onChange={(e) => set(patch(kind, e.target.value || null, to || null))}
+        />
+      </label>
+      <label className="field date-part">
+        <span className="label">Hasta</span>
+        <input
+          className="search"
+          type="date"
+          min={from || undefined}
+          value={to}
+          onChange={(e) => set(patch(kind, from || null, e.target.value || null))}
+        />
+      </label>
+    </>
   )
 }

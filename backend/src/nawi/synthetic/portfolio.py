@@ -22,6 +22,7 @@ import pandas as pd
 
 from nawi.geo.branches import PILOT_BRANCH, SEDE_2
 from nawi.synthetic.names import full_name, phone, unique_digits
+from nawi.synthetic.products import BUSINESS, PERSONAL, PRODUCTS
 
 LEDGER = {"vigente": "1401", "refinanciado": "1404", "vencido": "1405", "judicial": "1406"}
 STATUS_SHARES = {  # share of all loans in the portfolio
@@ -41,6 +42,7 @@ OWN_LENDER = "Caja Trujillo"
 RATINGS = ("Normal", "CPP", "Deficiente", "Dudoso", "Pérdida")
 RCC_PROSPECTS = 3000  # people with credit elsewhere across Sede 2 zones (reduced scale)
 PILOT_RADIUS_MINUTES = 25  # where the pilot branch's clients live
+BUSINESS_SHARE = 0.7  # a micro-lender's portfolio is mostly business loans
 CHANNELS = ("visita", "llamada", "whatsapp")
 RESULT_SHARES = {
     "contactado": 0.30,
@@ -154,8 +156,10 @@ def _loan(rng: np.random.Generator, ticket: float, status: str, as_of: date) -> 
     buckets = dict.fromkeys(("vigente", "vencido", "judicial", "refinanciado"), 0.0)
     if status != "cancelado":
         buckets[status] = balance
+    family = BUSINESS if rng.random() < BUSINESS_SHARE else PERSONAL
     return {
-        "product": "Crédito microempresa" if small else "Crédito pequeña empresa",
+        "product": str(rng.choice(PRODUCTS[family])),
+        "product_family": family,
         "disbursed_amount": _money(amount),
         "balance": _money(sum(round(v, 2) for v in buckets.values())),
         "balance_current": _money(buckets["vigente"]),
@@ -248,13 +252,14 @@ def generate(
     debtors: list[dict] = []
     debts: list[dict] = []
     for c in clients:
+        family = c.pop("product_family")
         debtors.append({k: c[k] for k in ("dni", "full_name", "phone", "h3", "lat", "lng")})
         if c["accounting_status"] != "cancelado":
             debts.append(
                 {
                     "dni": c["dni"],
                     "entity": OWN_LENDER,
-                    "credit_type": c["product"].removeprefix("Crédito ").capitalize(),
+                    "credit_type": "Microempresa" if family == BUSINESS else "Consumo",
                     "balance": c["balance"],
                     "rating": rating_for(c["days_past_due"]),
                     "days_past_due": c["days_past_due"],

@@ -34,7 +34,7 @@ function sheet(z: ZoneDetail, rank: number | null): string {
       <div><small>Potencial</small><b>~${formatNumber(z.potential_p50)}</b><em>rango ${formatNumber(z.potential_p10)}–${formatNumber(z.potential_p90)} · certeza ${certaintyLabel(z.certainty).toLowerCase()}</em></div>
     </div>
     <table>
-      <tr><td>Ya atendidos (estimado)</td><td>${formatNumber(z.served)}</td></tr>
+      <tr><td>Ya atendidos</td><td>${formatNumber(z.served)}</td></tr>
       <tr><td>Población</td><td>${z.population === null ? 's/d' : formatNumber(z.population)}</td></tr>
       <tr><td>Negocios</td><td>${z.businesses === null ? 's/d' : formatNumber(z.businesses)}</td></tr>
       <tr><td>Competencia a 1 km</td><td>${z.competitors ?? 's/d'} bancos/cajeros</td></tr>

@@ -42,7 +42,7 @@ export function Legends({ metric, branches, unprofitable = [] }: Props) {
           <span className="sec">Fuera del ranking</span>
           <ul className="legend-branches legend-zones">
             {unprofitable.some((z) => z.reason === 'saturated') && (
-              <li title="La mayoría de su potencial ya tiene crédito (estimado)">
+              <li title="La mayoría de su potencial ya tiene crédito">
                 <i style={{ background: `rgb(${SATURATED_FILL.join(',')})` }} />
                 Mercado saturado
               </li>

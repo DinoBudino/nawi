@@ -16,7 +16,6 @@ const NAV: Record<Role, NavItem[]> = {
     { id: 'cartera', label: 'Mi cartera' },
     { id: 'avance', label: 'Mi avance' },
     { id: 'zonas', label: 'Mis zonas' },
-    { id: 'potenciales', label: 'Potenciales' },
   ],
   lider: [
     { id: 'mapa', label: 'Mapa' },

@@ -14,7 +14,7 @@ type Props = {
   onCompare: () => void
   onDownload: () => void
   onBack: () => void
-  onOpenCatalog: () => void
+  onOpenCatalog?: () => void
   pending?: boolean
 }
 
@@ -37,6 +37,16 @@ const inSentence = (label: string) => label.charAt(0).toLowerCase() + label.slic
 
 function thousands(soles: number): string {
   return `S/ ${formatNumber(Math.round(soles / 1000))} mil`
+}
+
+/** "catálogo" tag; a link to the catalogue for the roles that can open it. */
+function CatalogTag({ onOpen }: { onOpen?: () => void }) {
+  if (!onOpen) return <em className="tag">catálogo</em>
+  return (
+    <button type="button" className="tag link-tag" onClick={onOpen} title="Ver o editar los criterios en el catálogo">
+      catálogo
+    </button>
+  )
 }
 
 export function ZoneDrawer(props: Props) {
@@ -122,7 +132,7 @@ export function ZoneDrawer(props: Props) {
           </div>
           <div className="stack-legend">
             <span title="Crédito de todo el sistema repartido por población y cercanía; no es la cartera de la Caja">
-              <i className="served" /> {formatNumber(zone.served)} ya tienen crédito (estimado)
+              <i className="served" /> {formatNumber(zone.served)} ya tienen crédito
             </span>
             <span>
               <i className="gap" /> <b>{formatNumber(zone.gap)}</b> por captar
@@ -190,7 +200,7 @@ export function ZoneDrawer(props: Props) {
 
         <section className="block card-tint offer">
           <h3>
-            Qué ofrecer <button type="button" className="tag link-tag" onClick={onOpenCatalog} title="Ver o editar los criterios en el catálogo">catálogo</button>
+            Qué ofrecer <CatalogTag onOpen={onOpenCatalog} />
           </h3>
           <ul className="reasons">
             {zone.suggested_products.map((p, i) => (
@@ -203,9 +213,11 @@ export function ZoneDrawer(props: Props) {
           {zone.suggested_products.length === 0 && (
             <p className="small empty-note">
               Ningún producto del catálogo cumple sus criterios en esta zona.{' '}
-              <button type="button" className="text-btn" onClick={onOpenCatalog}>
-                Revisar catálogo
-              </button>
+              {onOpenCatalog && (
+                <button type="button" className="text-btn" onClick={onOpenCatalog}>
+                  Revisar catálogo
+                </button>
+              )}
             </p>
           )}
         </section>
@@ -213,7 +225,7 @@ export function ZoneDrawer(props: Props) {
         {zone.capture_actions.length > 0 && (
           <section className="block card-tint capture">
             <h3>
-              Cómo captarla <button type="button" className="tag link-tag" onClick={onOpenCatalog} title="Ver o editar los criterios en el catálogo">catálogo</button>
+              Cómo captarla <CatalogTag onOpen={onOpenCatalog} />
             </h3>
             <ol className="actions-list">
               {zone.capture_actions.map((a, i) => (
