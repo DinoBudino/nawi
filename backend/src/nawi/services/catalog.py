@@ -98,35 +98,30 @@ def _c(field: CriterionField, op: str, value: float) -> Criterion:
     return Criterion(field=field, op=op, value=value)  # type: ignore[arg-type]
 
 
-# Starting catalogue: the preliminary rules Ñawi used before the Caja edits them.
+# Starting catalogue: preliminary rules until the Caja edits them in "Criterios". Products are
+# only the Caja's own (PRODUCT_NAMES); the criteria are Ñawi's first guess, not the Caja's.
+DEFAULT_PRODUCTS = ("Microemprendedor Caja Trujillo", "+Negocios", "Empodérate Mujer")
 DEFAULT_CATALOG: list[CatalogItemIn] = [
     CatalogItemIn(
         kind="product",
-        name="Capital de trabajo",
-        description="Crédito para inventario y operación de negocios.",
+        name="Microemprendedor Caja Trujillo",
+        description="Crédito para negocios.",
         criteria=[_c("businesses", ">=", 150)],
         priority=90,
     ),
     CatalogItemIn(
         kind="product",
-        name="Ahorro diario",
-        description="Cuenta de ahorro con recaudación frecuente.",
+        name="+Negocios",
+        description="Crédito para negocios.",
+        criteria=[_c("businesses", ">=", 250)],
+        priority=80,
+    ),
+    CatalogItemIn(
+        kind="product",
+        name="Empodérate Mujer",
+        description="Crédito para negocios.",
         criteria=[_c("inclusion", ">=", 40)],
         priority=70,
-    ),
-    CatalogItemIn(
-        kind="product",
-        name="Crédito grupal",
-        description="Crédito solidario para grupos de emprendedores.",
-        criteria=[_c("inclusion", ">=", 40)],
-        priority=60,
-    ),
-    CatalogItemIn(
-        kind="product",
-        name="Microseguro",
-        description="Complemento de bajo costo.",
-        criteria=[],
-        priority=10,
     ),
     CatalogItemIn(
         kind="action",
@@ -151,12 +146,6 @@ DEFAULT_CATALOG: list[CatalogItemIn] = [
         name="Campaña de ahorro diario con recaudadores",
         criteria=[_c("inclusion", ">=", 40)],
         priority=50,
-    ),
-    CatalogItemIn(
-        kind="action",
-        name="Diferenciarse de las oficinas cercanas (tasa, rapidez, visita)",
-        criteria=[_c("competitors", ">=", 2)],
-        priority=40,
     ),
     CatalogItemIn(
         kind="action",

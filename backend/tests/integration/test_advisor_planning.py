@@ -23,9 +23,13 @@ def planning():
         transaction = connection.begin()
         session = Session(connection)
         leader = session.scalar(select(User).where(User.role == "lider", User.branch.is_not(None)))
-        advisor = session.scalar(
+        advisor = leader and session.scalar(
             select(User).where(User.role == "asesor", User.branch == leader.branch)
         )
+        if leader is None or advisor is None:  # CI migrates an empty database
+            session.close()
+            transaction.rollback()
+            pytest.skip("demo users not seeded")
         session.execute(delete(ZoneAssignment).where(ZoneAssignment.branch == leader.branch))
         session.execute(delete(TeamMember).where(TeamMember.user_id == advisor.id))
         yield session, Scope(to_out(leader)), advisor.id

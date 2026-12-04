@@ -24,7 +24,13 @@ from nawi.schemas import (
 )
 from nawi.services import zones as zone_service
 from nawi.services.plan import CUSTOMERS_PER_VISIT, MAX_VISITS_PER_ZONE, build_plan
+from nawi.services.viewer import Viewer, can_plan, plan_advisors
 from nawi.text import normalize
+
+NOT_A_PLANNER = (
+    "only the tienda leader builds the weekly plan and hands zones to advisors (Gestión de "
+    "asesores)"
+)
 
 
 def plan_basis(customers_per_visit: int, max_visits_per_zone: int) -> str:
@@ -35,10 +41,21 @@ def plan_basis(customers_per_visit: int, max_visits_per_zone: int) -> str:
     )
 
 
+# Ñawi does not rank or explain zones by nearby lenders: the model never gets those figures.
+HIDDEN_FIELDS = ("competitors",)
+HIDDEN_DRIVERS = ("competitor_offices",)
+
+
 def _row(zone: Zone) -> dict[str, Any]:
     """A zone for the model. "served" is renamed so it is not read as the Caja's customers."""
     data = zone.model_dump()
     data["estimated_already_served_all_lenders"] = data.pop("served")
+    for name in HIDDEN_FIELDS:
+        data.pop(name, None)
+    if "drivers" in data:
+        data["drivers"] = [d for d in data["drivers"] if d["feature"] not in HIDDEN_DRIVERS]
+    if data.get("economic_activity") is not None:
+        data["estimated_businesses"] = data.pop("economic_activity")
     return data
 
 
@@ -57,6 +74,7 @@ SORT_KEYS: dict[str, tuple[str, bool]] = {
     "priority": ("priority", True),
     "gap": ("gap", True),
     "margin": ("annual_margin", True),
+    "economic_activity": ("economic_activity", True),  # most businesses first
     "certainty": ("certainty", False),  # least reliable first
 }
 
@@ -101,8 +119,9 @@ DEFINITIONS: list[dict[str, Any]] = [
                         "type": "string",
                         "enum": list(SORT_KEYS),
                         "description": (
-                            "Order of the zones. priority, gap and margin: highest first. "
-                            "certainty: least reliable estimate first."
+                            "Order of the zones. priority, gap, margin and economic_activity "
+                            "(estimated businesses): highest first. certainty: least reliable "
+                            "estimate first."
                         ),
                     },
                     "max_minutes": {
@@ -122,6 +141,13 @@ DEFINITIONS: list[dict[str, Any]] = [
                         ),
                     },
                     "inclusion_weight": _WEIGHT,
+                    "assigned_only": {
+                        "type": "boolean",
+                        "description": (
+                            "Only zones already handed out today: for an advisor, the zones "
+                            "assigned to them (directly or through their team)."
+                        ),
+                    },
                 },
             },
         },
@@ -148,11 +174,19 @@ DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "capture_plan",
-            "description": "Weekly plan: which zones the advisors visit and on which days.",
+            "description": (
+                "Weekly plan of the tienda: which zones its advisors visit and on which days."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "advisors": {"type": "integer", "default": 2},
+                    "advisors": {
+                        "type": "integer",
+                        "description": (
+                            "How many advisors. Omit it unless the user gives a number: the "
+                            "tienda's real advisors are used."
+                        ),
+                    },
                     "days": {"type": "integer", "default": 5},
                     "customers_per_visit": {
                         "type": "integer",
@@ -243,6 +277,11 @@ DEFINITIONS: list[dict[str, Any]] = [
 ]
 
 
+def definitions_for(viewer: Viewer | None) -> list[dict[str, Any]]:
+    """The tools this user's assistant gets: only a tienda leader plans the week."""
+    return [d for d in DEFINITIONS if can_plan(viewer) or d["function"]["name"] != "capture_plan"]
+
+
 def as_fraction(weight: float) -> float:
     """The model sometimes sends 60 (percent) instead of 0.6: accept both."""
     return weight / 100 if 1 < weight <= 100 else weight
@@ -263,9 +302,15 @@ def _cap_minutes(minutes: float | None) -> float | None:
 class Toolbox:
     """Binds tool implementations to repositories and to what the user is looking at."""
 
-    def __init__(self, repos: Repositories, context: AssistantContext | None = None) -> None:
+    def __init__(
+        self,
+        repos: Repositories,
+        context: AssistantContext | None = None,
+        viewer: Viewer | None = None,
+    ) -> None:
         self.repos = repos
         self.context = context or AssistantContext()
+        self.viewer = viewer
         self.handlers: dict[str, Callable[..., Any]] = {
             "find_zones": self.find_zones,
             "explain_zone": self.explain_zone,
@@ -284,6 +329,21 @@ class Toolbox:
     def _branch(self, branch: str | None) -> str | None:
         return branch or self.context.branch
 
+    def _assignees(self) -> dict[str, str]:
+        return self.viewer.assignees if self.viewer else {}
+
+    def _with_assignee(self, row: dict[str, Any]) -> dict[str, Any]:
+        """Who has the zone, already worded in Spanish so the answer can copy it as is."""
+        if self.viewer is None:
+            return row
+        who = self._assignees().get(row["h3"])
+        if self.viewer.is_advisor:
+            if who:
+                row["assignment"] = "asignada a ti"
+        else:
+            row["assignment"] = f"asignada a {who}" if who else "sin asignar"
+        return row
+
     def find_zones(
         self,
         query: str | None = None,
@@ -293,6 +353,7 @@ class Toolbox:
         only_profitable: bool | None = None,
         inclusion_weight: float | None = None,
         branch: str | None = None,
+        assigned_only: bool = False,
     ) -> dict[str, Any]:
         if sort_by not in SORT_KEYS:
             raise ValueError(f"sort_by must be one of {', '.join(SORT_KEYS)}")
@@ -313,8 +374,19 @@ class Toolbox:
             # "Laredo 2" means that zone, not also Laredo 22, 26 and 29.
             exact = [z for z in found if normalize(z.name) == normalize(query)]
             found = exact or found
+        advisor = self.viewer is not None and self.viewer.is_advisor
+        if assigned_only or (advisor and not query):
+            # An advisor works the zones their leader handed them: lists are always theirs.
+            mine = self._assignees()
+            found = [z for z in found if z.h3 in mine]
         field, descending = SORT_KEYS[sort_by]
-        zones = sorted(found, key=lambda z: getattr(z, field), reverse=descending)[:limit]
+        missing = float("-inf") if descending else float("inf")
+
+        def key(z: Zone) -> float:
+            value = getattr(z, field)
+            return missing if value is None else value
+
+        zones = sorted(found, key=key, reverse=descending)[:limit]
         summary = result.summary.model_copy(
             update={"shown": len(zones), "total_gap": sum(z.gap for z in zones)}
         )
@@ -334,13 +406,16 @@ class Toolbox:
                 else _row(z)
                 for z in zones
             ]
-        return {
+        out = {
             "synthetic": result.synthetic,
             "minutes_from": filters.branch,
             "served_is": zone_service.SERVED_IS,
             "summary": summary.model_dump(),
-            "zones": payload,
+            "zones": [self._with_assignee(z) for z in payload],
         }
+        if (assigned_only or (advisor and not query)) and not zones:
+            out["note"] = "no zones are handed out to this user today"
+        return out
 
     def _resolve(self, ref: str) -> str | None:
         """An h3 index, or a zone name the model passed instead (e.g. "Wichanzao N-3")."""
@@ -369,12 +444,12 @@ class Toolbox:
         return {
             "synthetic": self.repos.zones.synthetic,
             "minutes_from": self._branch(branch),
-            "zone": _card(zone),
+            "zone": self._with_assignee(_card(zone)),
         }
 
     def capture_plan(
         self,
-        advisors: int = 2,
+        advisors: int | None = None,
         days: int = 5,
         max_minutes: float | None = None,
         inclusion_weight: float | None = None,
@@ -389,23 +464,31 @@ class Toolbox:
             max_minutes = self.context.max_minutes
         elif max_minutes <= 0:
             max_minutes = None  # whole city
+        if not can_plan(self.viewer):
+            return {"error": NOT_A_PLANNER}
+        branch = self._branch(branch)
+        asked = advisors is not None
         filters = ZoneFilters(
             max_minutes=_cap_minutes(max_minutes),
             inclusion_weight=self._weight(inclusion_weight),
-            branch=self._branch(branch),
+            branch=branch,
         )
         plan = build_plan(
             self.repos.zones,
             filters,
-            advisors=advisors,
+            advisors=plan_advisors(self.viewer, branch, advisors),
             days=days,
             customers_per_visit=customers_per_visit,
             max_visits_per_zone=max_visits_per_zone,
+            assignees=self._assignees(),
         )
+        source = "as the user asked" if asked else "the tienda's advisors"
         return {
             "synthetic": self.repos.zones.synthetic,
             "plan": plan.model_dump(),
             "plan_basis": plan_basis(customers_per_visit, max_visits_per_zone),
+            "plan_for": f"{plan.advisors} advisors ({source}); assigned_to says who already "
+            "has each zone",
         }
 
     def locate_branch(self, name: str | None = None) -> dict[str, Any]:

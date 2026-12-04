@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, type AssistantContext, type AssistantResponse, type MapAction, type Zone } from '../../api'
+import { api, type AssistantContext, type AssistantResponse, type MapAction, type Role, type Zone } from '../../api'
+import { useSession } from '../../session'
 import { ChevronRightIcon, SendIcon } from '../icons'
 import { PiggyBankMascot } from './PiggyBankMascot'
 import { PlanCard } from './PlanCard'
@@ -13,8 +14,17 @@ type Message =
 /** A question asked from outside the chat (e.g. the card's "Comparar"); `id` makes repeats count. */
 export type AssistantRequest = { id: number; text: string }
 
-const GREETING =
-  'Hola. Puedo buscar zonas, ubicarlas en el mapa, resaltar hexágonos y explicar cada resultado con los datos del modelo.'
+/** What the assistant offers each role: advisors work the zones their leader hands them, the
+ * leader plans the week, the zonal head oversees the sede's tiendas. */
+const GREETING: Record<Role, string> = {
+  asesor:
+    'Hola. Puedo mostrarte tus zonas asignadas, explicar por qué cada una es prioritaria y qué producto ofrecer en ella.',
+  lider:
+    'Hola. Puedo buscar zonas de tu tienda, explicar cada resultado, ver quién tiene cada zona y armar el plan de captación de la semana.',
+  jefe_zonal:
+    'Hola. Puedo buscar y comparar las zonas de la sede, ubicarlas en el mapa y explicar cada resultado con los datos del modelo.',
+}
+const MY_ZONES = '¿Cuáles son mis zonas asignadas?'
 
 /** The chat shows plain text: drop markdown bold and list markers the model may still emit. */
 function plainText(text: string): string {
@@ -34,13 +44,15 @@ function zoneQuestions(zone: Zone, ranking: Zone[]): string[] {
 }
 
 /** First questions, built from what is on screen: the open zone, the ranking and the branch. */
-function starters(zones: Zone[], branch: string | null | undefined, selected: Zone | null): string[] {
+function starters(role: Role, zones: Zone[], branch: string | null | undefined, selected: Zone | null): string[] {
   const out: string[] = selected ? zoneQuestions(selected, zones) : []
-  out.push(`Zonas con más actividad económica cerca de ${branch ?? 'mi tienda'}`)
+  if (role === 'asesor') out.push(MY_ZONES)
+  else if (role === 'jefe_zonal' || !branch) out.push('Zonas con más actividad económica de la sede')
+  else out.push(`Zonas con más actividad económica cerca de ${branch}`)
   const [first, second] = zones
   if (!selected && first) out.push(`¿Por qué ${first.name} es la primera?`)
   if (!selected && first && second) out.push(`Compara ${first.name} con ${second.name}`)
-  out.push(PLAN_STARTER)
+  if (role === 'lider') out.push(PLAN_STARTER)
   return [...new Set(out)].slice(0, 4)
 }
 
@@ -74,6 +86,8 @@ export function AssistantPanel({
   open,
   onClose,
 }: Props) {
+  const { user } = useSession()
+  const role = user.role
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState<string | null>(null)
@@ -138,8 +152,8 @@ export function AssistantPanel({
   if (lastResponse?.from === 'assistant') {
     followUps =
       selectedZone && lastResponse.about !== selectedZone.h3
-        ? // After a plan, do not offer to build the same plan again.
-          [...zoneQuestions(selectedZone, zones), ...(lastResponse.response?.plan ? [] : [PLAN_STARTER])]
+        ? // Only the leader plans; after a plan, do not offer to build the same plan again.
+          [...zoneQuestions(selectedZone, zones), ...(role === 'lider' && !lastResponse.response?.plan ? [PLAN_STARTER] : [])]
         : (lastResponse.response?.suggestions ?? [])
     // Never offer the question that was just answered.
     const lastAsked = [...messages].reverse().find((m) => m.from === 'user')?.text
@@ -162,12 +176,12 @@ export function AssistantPanel({
       <div className="conversation" aria-live="polite">
         <div className="assistant-reply">
           <span className="assistant-avatar"><PiggyBankMascot /></span>
-          <div className="bubble assistant">{GREETING}</div>
+          <div className="bubble assistant">{GREETING[role]}</div>
         </div>
         {messages.length === 0 && (
           <>
             <span className="sec">Prueba preguntar</span>
-            {starters(zones, context.branch, selectedZone).map((s) => (
+            {starters(role, zones, context.branch, selectedZone).map((s) => (
               <button key={s} className="sugg" onClick={() => void ask(s)}>
                 {s}
               </button>

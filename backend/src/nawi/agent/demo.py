@@ -10,7 +10,9 @@ from typing import Any
 
 from nawi.agent import scope
 from nawi.agent.run import AgentRun
+from nawi.agent.suggestions import fit_to_role
 from nawi.agent.tools import normalize
+from nawi.services.viewer import can_plan
 
 DRIVER_TEXT = {
     "population_density": "alta densidad de población",
@@ -36,6 +38,8 @@ DRIVER_AGAINST = {
 }
 UNCERTAIN = 0.4
 PLAN_SUGGESTION = "Arma el plan de captación de la semana"
+ACTIVITY_WORDS = ("actividad", "negocio", "comercio", "comercial")
+MINE_WORDS = ("mis zonas", "asignad", "mi zona")
 
 
 def _join(items: list[str]) -> str:
@@ -53,15 +57,21 @@ def _synthetic_note(run: AgentRun) -> str:
 
 def respond(message: str, run: AgentRun) -> tuple[str, list[str]]:
     """Answer `message`, calling tools through `run`. Returns (answer, suggestions)."""
+    answer, suggestions = _respond(message, run)
+    return answer, fit_to_role(run, suggestions)
+
+
+def _respond(message: str, run: AgentRun) -> tuple[str, list[str]]:
     text = normalize(message)
     named = run.toolbox.find_zone_by_name(message)
 
     if not scope.in_scope(message, names_a_zone=bool(named)):
         if scope.is_greeting(message) and not any(w in text for w in scope.OFF_LIMITS):
-            return scope.HELP, [scope.REFUSAL_SUGGESTION, PLAN_SUGGESTION]
+            role = run.toolbox.viewer.role if run.toolbox.viewer else None
+            return scope.help_for(role), [scope.REFUSAL_SUGGESTION, _plan_or_zones(run)]
         return scope.decline(message), [scope.REFUSAL_SUGGESTION]
-    if "plan" in text or "semana" in text or "visitas" in text:
-        return _plan(run)
+    if scope.asks_for_plan(text):
+        return _plan(run, text)
     if "compar" in text and len(named) >= 2:
         return _compare(run, named[0], named[1])
     if named and any(k in text for k in ("por que", "explica", "ficha", "detalle")):
@@ -69,8 +79,20 @@ def respond(message: str, run: AgentRun) -> tuple[str, list[str]]:
     return _search(run, text)
 
 
+def _within(run: AgentRun, max_minutes: float | None) -> str:
+    if not max_minutes:
+        return ""
+    viewer, branch = run.toolbox.viewer, run.toolbox.context.branch
+    if viewer is not None and viewer.role == "jefe_zonal":
+        place = f"de {branch}" if branch else "de su tienda más cercana"
+    else:
+        place = "de tu tienda"
+    return f" a ≤ {max_minutes:g} min {place}"
+
+
 def _search(run: AgentRun, text: str) -> tuple[str, list[str]]:
     ctx = run.toolbox.context
+    viewer = run.toolbox.viewer
     minutes_match = re.search(r"(\d{1,3})\s*min", text)
     max_minutes = float(minutes_match.group(1)) if minutes_match else ctx.max_minutes
     weight = ctx.inclusion_weight
@@ -78,11 +100,26 @@ def _search(run: AgentRun, text: str) -> tuple[str, list[str]]:
         weight = max(weight, 0.8)
     elif "crecimiento" in text:
         weight = min(weight, 0.2)
+    by_activity = any(w in text for w in ACTIVITY_WORDS)
+    competition = "competen" in text
+    mine = viewer is not None and viewer.is_advisor and any(w in text for w in MINE_WORDS)
 
     run.call("locate_branch")
-    found = run.call("find_zones", limit=6, max_minutes=max_minutes, inclusion_weight=weight)
+    found = run.call(
+        "find_zones",
+        limit=6,
+        max_minutes=None if mine else max_minutes,
+        inclusion_weight=weight,
+        sort_by="economic_activity" if by_activity else "gap" if competition else "priority",
+        assigned_only=mine,
+    )
     zones: list[dict[str, Any]] = found["zones"]
-    within = f" a ≤ {max_minutes:g} min de tu tienda" if max_minutes else ""
+    within = "" if mine else _within(run, max_minutes)
+    if mine and not zones:
+        return (
+            "Aún no tienes zonas asignadas: tu líder las asigna en Gestión de asesores.",
+            ["Zonas con más actividad económica cerca de mi tienda", PLAN_SUGGESTION],
+        )
     if not zones:
         return f"No encontré zonas rentables{within}. Prueba ampliar el tiempo de acceso.", []
 
@@ -93,11 +130,26 @@ def _search(run: AgentRun, text: str) -> tuple[str, list[str]]:
     gap = sum(z["gap"] for z in first)
     reasons = [DRIVER_TEXT[d["feature"]] for d in detail["drivers"] if d["contribution"] > 0][:2]
 
+    if mine:
+        head = f"Tienes {len(zones)} zonas asignadas (resaltadas en el mapa). "
+    elif by_activity:
+        head = f"Estas son las {len(zones)} zonas con más actividad económica{within}. "
+    else:
+        head = f"Encontré {len(zones)} zonas rentables{within} (resaltadas en el mapa). "
     answer = (
-        f"Encontré {len(zones)} zonas rentables{within} (resaltadas en el mapa). "
-        f"Las {len(first)} primeras —{_join([z['name'] for z in first])}— suman "
+        f"{head}Las {len(first)} primeras —{_join([z['name'] for z in first])}— suman "
         f"~{gap} clientes potenciales no atendidos."
     )
+    if by_activity:
+        counts = [
+            f"{z['name']} ~{z['estimated_businesses']}"
+            for z in first
+            if z.get("estimated_businesses") is not None
+        ]
+        if counts:
+            answer += f" Negocios estimados: {_join(counts)}."
+    if competition:
+        answer = f"{scope.NO_COMPETITION} {answer}"
     if reasons:
         answer += f"\n\nPor qué destaca {top['name']}: {_join(reasons)}."
     if weight != ctx.inclusion_weight:
@@ -177,7 +229,24 @@ def _compare(run: AgentRun, a: dict[str, Any], b: dict[str, Any]) -> tuple[str, 
     return answer, [f"¿Por qué {first['name']} es prioritaria?", PLAN_SUGGESTION]
 
 
-def _plan(run: AgentRun) -> tuple[str, list[str]]:
+def _plan_or_zones(run: AgentRun) -> str:
+    """The next step to suggest: the plan for a leader, their zones for anyone else."""
+    if can_plan(run.toolbox.viewer):
+        return PLAN_SUGGESTION
+    if run.toolbox.viewer.is_advisor:
+        return "¿Cuáles son mis zonas asignadas?"
+    return "Zonas con más actividad económica de la sede"
+
+
+def _plan(run: AgentRun, text: str = "") -> tuple[str, list[str]]:
+    viewer = run.toolbox.viewer
+    if not can_plan(viewer):
+        # Advisors receive zones from their leader; the zonal head oversees the tiendas.
+        if viewer is not None and viewer.is_advisor:
+            answer, suggestions = _search(run, "mis zonas")
+            return f"{scope.ADVISOR_NO_PLAN} {answer}", suggestions
+        offer = "Puedo mostrarte y comparar las zonas de la sede."
+        return f"{scope.HEAD_NO_PLAN} {offer}", ["Zonas con más actividad económica de la sede"]
     result = run.call("capture_plan", max_minutes=run.toolbox.context.max_minutes)
     plan = result["plan"]
     items = plan["items"]

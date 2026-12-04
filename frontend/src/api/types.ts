@@ -100,7 +100,16 @@ export type Branch = {
 }
 export type BranchesResponse = { source: DataSource; synthetic: boolean; branches: Branch[] }
 
-export type PlanItem = { h3: string; name: string; district: string; gap: number; visits: number; days: number[] }
+export type PlanItem = {
+  h3: string
+  name: string
+  district: string
+  gap: number
+  visits: number
+  days: number[]
+  /** Who the leader handed the zone to, if anyone. */
+  assigned_to?: string | null
+}
 export type CapturePlan = {
   advisors: number
   days: number

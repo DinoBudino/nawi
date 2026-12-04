@@ -31,14 +31,18 @@ def build_plan(
     days: int = 5,
     customers_per_visit: int = CUSTOMERS_PER_VISIT,
     max_visits_per_zone: int = MAX_VISITS_PER_ZONE,
+    assignees: dict[str, str] | None = None,
 ) -> CapturePlan:
     """Spread advisor-visits over the week, highest-priority zones first.
 
     Each advisor covers one zone per day. Zones that do not fit in the week are left out.
+    `assignees` says who already has each zone, so the plan shows it.
     """
     capacity = [advisors] * days
     items: list[PlanItem] = []
-    for zone in zone_service.list_zones(repo, filters).zones:
+    ranked = zone_service.list_zones(repo, filters).zones
+    assignees = assignees or {}
+    for zone in ranked:
         wanted = visits_needed(
             zone.gap,
             max_visits=min(days, max_visits_per_zone),
@@ -61,6 +65,7 @@ def build_plan(
                 gap=zone.gap,
                 visits=len(zone_days),
                 days=zone_days,
+                assigned_to=assignees.get(zone.h3),
             )
         )
     return CapturePlan(

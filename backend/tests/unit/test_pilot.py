@@ -14,6 +14,7 @@ from nawi.auth.security import create_token, hash_password, read_token, verify_p
 from nawi.config import get_settings
 from nawi.geo.branches import PILOT_BRANCH, SEDE_2, TRUJILLO_BRANCHES
 from nawi.schemas import UserOut
+from nawi.services.zones import RELIABLE_CERTAINTY, SCOPE_MINUTES
 from nawi.synthetic.portfolio import LEDGER, Advisor, generate
 
 
@@ -112,6 +113,7 @@ def cells() -> pd.DataFrame:
                 "served": int(rng.integers(100, 2000)),
                 "gap": int(rng.integers(100, 3000)),
                 "is_profitable": bool(rng.random() < 0.7),
+                "certainty": float(rng.uniform(0.3, 1)),
                 "nearest_branch": PILOT_BRANCH,
                 "sede2": True,
                 "pilot_minutes": minutes[PILOT_BRANCH],
@@ -163,3 +165,14 @@ def test_portfolio_is_deterministic_and_consistent(cells, advisors):
     clients = {c["dni"] for c in first.clients}
     assert clients <= {d["dni"] for d in first.debtors}  # every client is in the RCC
     assert all(a["is_synthetic"] for a in first.activities)
+
+
+def test_seeded_assignments_are_zones_the_tienda_can_see(cells, advisors):
+    """A leader hands out only zones on their map: reliable and <= 15 min from the tienda."""
+    data = generate(cells, advisors, 13_465.0, date(2026, 12, 3), seed=42)
+    by_h3 = cells.set_index("h3")
+    assert data.assignments
+    for a in data.assignments:
+        zone = by_h3.loc[a["h3"]]
+        assert zone["minutes_by_branch"][a["branch"]] <= SCOPE_MINUTES
+        assert zone["certainty"] >= RELIABLE_CERTAINTY

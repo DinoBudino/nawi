@@ -284,6 +284,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); ou
 .plan td { padding: 4px 0; border-top: 1px solid var(--line); }
 .plan td.cell { text-align: center; width: 30px; }
 .plan .mark { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--brand); }
+.plan .plan-assignee { display: block; font-size: 10px; color: var(--muted); }
 .zone-link { font-weight: 600; text-align: left; }
 .zone-link:hover { color: var(--brand); }
 .assistant-panel form { display: flex; align-items: center; gap: 8px; margin: 12px 24px 0; padding: 6px 6px 6px 14px; background: var(--alt); border: 1px solid var(--line); border-radius: 12px; }
@@ -593,6 +594,16 @@ details.sources { background: var(--surface); border-color: var(--line); }
 .tag.link-tag { font: 600 10px var(--mono); text-transform: uppercase; letter-spacing: 0.04em; }
 .tag.link-tag:hover { color: var(--brand); border-color: var(--brand); }
 .empty-note { margin: 0; }
+
+/* Criterios por producto: one product at a time, a single column. */
+.product-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.product-form h3 { margin: 6px 0 0; font-size: 14px; }
+.product-form .field { display: flex; flex-direction: column; gap: 4px; }
+.product-form p.small { margin: 0; }
+.product-criterion { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 120px auto; gap: 8px; align-items: center; }
+.product-form .check { display: flex; align-items: center; gap: 8px; }
+.product-form .row { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 560px) { .product-criterion { grid-template-columns: 1fr 1fr; } }
 
 /* ── plan assumptions ──────────────────────────────────────────────────── */
 .plan.loading table { opacity: 0.45; transition: opacity 0.15s; }

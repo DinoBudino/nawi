@@ -3,7 +3,13 @@
 from nawi.auth import Scope
 from nawi.repositories.base import ZoneRepository
 from nawi.services.catalog import PRODUCT_NAMES
-from nawi.services.zones import at_branch, certainty, match_branch
+from nawi.services.zones import (
+    RELIABLE_CERTAINTY,
+    SCOPE_MINUTES,
+    at_branch,
+    certainty,
+    match_branch,
+)
 
 
 class ScopedCatalog:
@@ -35,14 +41,14 @@ class ScopedZones:
         self.synthetic = repo.synthetic
         self._rows = {}
         for record, extras in repo.records_with_extras():
-            if certainty(record) < 0.65:
+            if certainty(record) < RELIABLE_CERTAINTY:
                 continue
             if scope.role != "jefe_zonal":
                 branch = scope.user.branch
                 if not branch or not record.minutes_by_branch:
                     continue
                 found = match_branch(branch, list(record.minutes_by_branch))
-                if found is None or record.minutes_by_branch[found] > 15:
+                if found is None or record.minutes_by_branch[found] > SCOPE_MINUTES:
                     continue
                 record = at_branch(record, branch)
                 record = record.model_copy(

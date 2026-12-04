@@ -91,6 +91,7 @@ export function PlanCard({ plan: initial, onSelect }: Props) {
                 <button className="zone-link" onClick={() => onSelect(item.h3)}>
                   {item.name}
                 </button>
+                {item.assigned_to && <span className="plan-assignee">{item.assigned_to}</span>}
               </td>
               {days.map((d) => (
                 <td key={d} className="cell">
